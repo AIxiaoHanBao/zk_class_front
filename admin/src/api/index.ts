@@ -1,5 +1,7 @@
 import { del, get, patch, post, put, putToStorage, request, type Page } from './http'
 import type {
+  AiSetting,
+  AiTestResult,
   BalanceRow,
   CostRow,
   CourseDetail,
@@ -13,6 +15,7 @@ import type {
   PostRow,
   RoleRow,
   UploadTicket,
+  UserCourseRow,
   UserRow,
 } from './types'
 
@@ -91,4 +94,19 @@ export const courseApi = {
     await putToStorage(t.upload_url, file, t.headers, onProgress)
     return post<CourseFile>(`/system/courses/upload/${t.file_id}/complete`)
   },
+}
+
+export const aiSettingApi = {
+  list: () => get<AiSetting[]>('/system/ai-settings'),
+  save: (cap: string, data: object) => put<AiSetting>(`/system/ai-settings/${cap}`, data),
+  reset: (cap: string) => del<AiSetting>(`/system/ai-settings/${cap}`),
+  test: (cap: string, data: object) => post<AiTestResult>(`/system/ai-settings/${cap}/test`, data),
+}
+
+export const userCourseApi = {
+  list: (params: object) => get<Page<UserCourseRow>>('/system/user-courses', params),
+  detail: (id: number) => get<CourseDetail & { owner: UserCourseRow['owner'] }>(`/system/user-courses/${id}`),
+  fileUrl: (id: number, itemId: number) => get<{ url: string }>(`/system/user-courses/${id}/items/${itemId}/file`),
+  remove: (id: number) => del(`/system/user-courses/${id}`),
+  copyToSystem: (id: number) => post<CourseRow>(`/system/user-courses/${id}/copy-to-system`),
 }

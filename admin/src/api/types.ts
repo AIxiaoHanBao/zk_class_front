@@ -170,3 +170,30 @@ export interface UploadTicket {
   method: 'PUT'
   headers: Record<string, string>
 }
+
+export type AiMode = 'none' | 'local' | 'remote' | 'api'
+
+export interface AiSetting {
+  capability: 'asr' | 'llm' | 'embedding'
+  name: string
+  modes: { value: AiMode; label: string }[]
+  mode: AiMode | 'fake'
+  base_url: string
+  model: string
+  api_key_masked: string
+  has_api_key: boolean
+  options: Record<string, string>
+  source: 'db' | 'env'
+  enabled: boolean
+}
+
+export interface AiTestResult {
+  ok: boolean
+  message: string
+  latency_ms: number
+}
+
+export interface UserCourseRow extends CourseRow {
+  owner: { id: number; username: string; nickname: string }
+  storage_bytes: number
+}
