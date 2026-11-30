@@ -16,6 +16,7 @@ class Note {
     this.itemTitle,
     this.itemKind,
     this.anchorMs,
+    this.anchorPage,
   });
 
   factory Note.fromJson(Json j) => Note(
@@ -31,6 +32,7 @@ class Note {
         itemTitle: j['item_title'] as String?,
         itemKind: j['item_kind'] as String?,
         anchorMs: j['anchor_ms'] as int?,
+        anchorPage: j['anchor_page'] as int?,
       );
 
   final int id;
@@ -45,6 +47,7 @@ class Note {
   final String? itemTitle;
   final String? itemKind;
   final int? anchorMs;
+  final int? anchorPage;
 
   /// 列表里显示的标题：有标题用标题，没有就用正文第一行
   String get displayTitle {
@@ -100,13 +103,21 @@ class NotesApi {
   NotesApi(this._api);
   final ApiClient _api;
 
-  Future<Note> create({String title = '', required String content, int? courseId, int? itemId, int? anchorMs}) async =>
+  Future<Note> create({
+    String title = '',
+    required String content,
+    int? courseId,
+    int? itemId,
+    int? anchorMs,
+    int? anchorPage,
+  }) async =>
       Note.fromJson(await _api.post<Json>('/notes', {
         'title': title,
         'content_md': content,
         'course_id': ?courseId,
         'item_id': ?itemId,
         'anchor_ms': ?anchorMs,
+        'anchor_page': ?anchorPage,
       }));
 
   /// 保存；版本不一致时抛 [NoteConflict]

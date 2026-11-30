@@ -101,6 +101,7 @@ class _NoteCard extends StatelessWidget {
       if (note.courseTitle != null) note.courseTitle!,
       if (note.itemTitle != null) note.itemTitle!,
       if (note.anchorMs != null) formatMs(note.anchorMs!),
+      if (note.anchorPage != null) '第 ${note.anchorPage} 页',
     ];
     final body = note.contentMd.trim().split('\n').skip(note.title.trim().isEmpty ? 1 : 0).join(' ').trim();
     final u = note.updatedAt;

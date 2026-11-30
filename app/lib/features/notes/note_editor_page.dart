@@ -151,9 +151,12 @@ class _EditorState extends ConsumerState<_Editor> {
   void _onLink(String? href) {
     if (href == null) return;
     final n = _note;
-    if (href.startsWith('t:') && n?.courseId != null && n?.itemId != null) {
-      final sec = int.tryParse(href.substring(2)) ?? 0;
-      context.push('/courses/${n!.courseId}/items/${n.itemId}?t=${sec * 1000}');
+    if (n?.courseId == null || n?.itemId == null) return;
+    final lesson = '/courses/${n!.courseId}/items/${n.itemId}';
+    if (href.startsWith('t:')) {
+      context.push('$lesson?t=${(int.tryParse(href.substring(2)) ?? 0) * 1000}'); // 视频时间
+    } else if (href.startsWith('p:')) {
+      context.push('$lesson?p=${int.tryParse(href.substring(2)) ?? 1}'); // 教案页码
     }
   }
 
@@ -200,6 +203,12 @@ class _EditorState extends ConsumerState<_Editor> {
                     avatar: const Icon(Icons.school_outlined, size: 16),
                     label: Text([n.courseTitle!, ?n.itemTitle].join(' · ')),
                     onPressed: () => context.push('/courses/${n.courseId}'),
+                  ),
+                if (n.anchorPage != null && n.itemId != null)
+                  ActionChip(
+                    avatar: const Icon(Icons.find_in_page_outlined, size: 16),
+                    label: Text('翻到第 ${n.anchorPage} 页'),
+                    onPressed: () => context.push('/courses/${n.courseId}/items/${n.itemId}?p=${n.anchorPage}'),
                   ),
                 if (n.anchorMs != null && n.itemId != null)
                   ActionChip(

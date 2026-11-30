@@ -11,6 +11,7 @@ import '../auth/session.dart';
 import '../notes/notes_api.dart';
 import 'courses_api.dart';
 import 'courses_page.dart' show showError;
+import 'doc_reader.dart';
 import 'models.dart';
 import 'subtitles.dart';
 
@@ -110,11 +111,13 @@ class LessonPage extends ConsumerWidget {
     required this.courseId,
     required this.itemId,
     this.startMs,
+    this.startPage,
   });
 
   final int courseId;
   final int itemId;
   final int? startMs; // 从笔记里的时间链接跳进来
+  final int? startPage; // 从笔记里的页码链接跳进来
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -129,12 +132,22 @@ class LessonPage extends ConsumerWidget {
         body: Center(child: Text(e is ApiException ? e.message : '$e')),
       ),
       // 只在第一次加载时创建播放器；之后标记 / 笔记刷新走 _Lesson 内部状态，不重建视频
-      data: (d) => _Lesson(
-        key: ValueKey('$courseId-$itemId'),
-        courseId: courseId,
-        initial: d,
-        startMs: startMs,
-      ),
+      // 教案和图片用各自的阅读页，其余（视频、文本、链接）用学习页
+      data: (d) => d.item.kind == ItemKind.doc
+          ? DocLesson(
+              key: ValueKey('doc-$itemId'),
+              courseId: courseId,
+              initial: d,
+              startPage: startPage,
+            )
+          : d.item.kind == ItemKind.image
+          ? ImageLesson(courseId: courseId, initial: d)
+          : _Lesson(
+              key: ValueKey('$courseId-$itemId'),
+              courseId: courseId,
+              initial: d,
+              startMs: startMs,
+            ),
     );
   }
 }
@@ -378,7 +391,7 @@ class _LessonState extends ConsumerState<_Lesson> {
       showDragHandle: true,
       useRootNavigator: true,
       barrierColor: Colors.black12,
-      builder: (_) => _QuickNoteSheet(
+      builder: (_) => QuickNoteSheet(
         courseId: widget.courseId,
         itemId: _item.id,
         anchorMs: at,
@@ -908,25 +921,29 @@ class _Timeline extends StatelessWidget {
 }
 
 /// 快速笔记弹层：常用短语一键插入，可以选择是否带上时间点
-class _QuickNoteSheet extends ConsumerStatefulWidget {
-  const _QuickNoteSheet({
+/// 快速笔记弹层（视频学习页和教案阅读页共用）：可以带上视频时间点或教案页码
+class QuickNoteSheet extends ConsumerStatefulWidget {
+  const QuickNoteSheet({
+    super.key,
     required this.courseId,
     required this.itemId,
-    required this.anchorMs,
+    this.anchorMs,
+    this.anchorPage,
   });
 
   final int courseId;
   final int itemId;
   final int? anchorMs;
+  final int? anchorPage;
 
   @override
-  ConsumerState<_QuickNoteSheet> createState() => _QuickNoteSheetState();
+  ConsumerState<QuickNoteSheet> createState() => QuickNoteSheetState();
 }
 
-class _QuickNoteSheetState extends ConsumerState<_QuickNoteSheet> {
+class QuickNoteSheetState extends ConsumerState<QuickNoteSheet> {
   static const phrases = ['考点', '没懂', '回看', '易错', '例题'];
   final _ctl = TextEditingController();
-  late bool _withTime = widget.anchorMs != null;
+  late bool _withTime = widget.anchorMs != null || widget.anchorPage != null;
   bool _saving = false;
 
   @override
@@ -952,6 +969,7 @@ class _QuickNoteSheetState extends ConsumerState<_QuickNoteSheet> {
             courseId: widget.courseId,
             itemId: widget.itemId,
             anchorMs: _withTime ? widget.anchorMs : null,
+            anchorPage: _withTime ? widget.anchorPage : null,
           );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -978,9 +996,13 @@ class _QuickNoteSheetState extends ConsumerState<_QuickNoteSheet> {
             children: [
               Text('快速笔记', style: Theme.of(context).textTheme.titleMedium),
               const Spacer(),
-              if (widget.anchorMs != null)
+              if (widget.anchorMs != null || widget.anchorPage != null)
                 FilterChip(
-                  label: Text('时间点 ${formatMs(widget.anchorMs!)}'),
+                  label: Text(
+                    widget.anchorMs != null
+                        ? '时间点 ${formatMs(widget.anchorMs!)}'
+                        : '第 ${widget.anchorPage} 页',
+                  ),
                   selected: _withTime,
                   onSelected: (v) => setState(() => _withTime = v),
                 ),

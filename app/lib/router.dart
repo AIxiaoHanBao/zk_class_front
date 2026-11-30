@@ -47,6 +47,7 @@ final Map<String, List<RouteBase>> appSubRoutes = {
             courseId: int.parse(s.pathParameters['id']!),
             itemId: int.parse(s.pathParameters['itemId']!),
             startMs: int.tryParse(s.uri.queryParameters['t'] ?? ''),
+            startPage: int.tryParse(s.uri.queryParameters['p'] ?? ''),
           ),
         ),
       ],

@@ -334,7 +334,6 @@ class _LessonTile extends ConsumerWidget {
       };
 
   Future<void> _open(BuildContext context, WidgetRef ref) async {
-    final api = ref.read(coursesApiProvider);
     try {
       switch (item.kind) {
         case ItemKind.link:
@@ -348,13 +347,9 @@ class _LessonTile extends ConsumerWidget {
               actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('关闭'))],
             ),
           );
-        case ItemKind.video:
+        case ItemKind.video || ItemKind.doc || ItemKind.image:
           await context.push('/courses/${course.id}/items/${item.id}');
           onChanged(); // 回来后刷新进度
-        case ItemKind.doc || ItemKind.image:
-          // 文档预览和大纲在后面做；现在先用系统 / 浏览器打开
-          final url = await api.fileUrl(course.id, item.id);
-          await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
         case ItemKind.chapter:
           break;
       }
