@@ -44,6 +44,46 @@ class SubtitleInfo {
   bool get busy => status == 'pending' || status == 'processing';
 }
 
+class Chapter {
+  Chapter(this.start, this.end, this.title, this.summary);
+  factory Chapter.fromJson(Json j) =>
+      Chapter(j['start'] as int, j['end'] as int, j['title'] as String, j['summary'] as String? ?? '');
+  final int start;
+  final int end;
+  final String title;
+  final String summary;
+}
+
+class VideoOutline {
+  VideoOutline({
+    required this.status,
+    required this.error,
+    required this.method,
+    required this.summary,
+    required this.keywords,
+    required this.chapters,
+  });
+
+  factory VideoOutline.fromJson(Json j) => VideoOutline(
+        status: j['status'] as String,
+        error: j['error'] as String? ?? '',
+        method: j['method'] as String? ?? '',
+        summary: j['summary'] as String? ?? '',
+        keywords: List<String>.from(j['keywords'] as List? ?? const []),
+        chapters: (j['chapters'] as List? ?? const []).map((e) => Chapter.fromJson(e as Json)).toList(),
+      );
+
+  final String status;
+  final String error;
+  final String method; // llm / auto
+  final String summary;
+  final List<String> keywords;
+  final List<Chapter> chapters;
+
+  bool get ready => status == 'ready' && chapters.isNotEmpty;
+  bool get busy => status == 'pending' || status == 'processing';
+}
+
 class SubtitleOverview {
   SubtitleOverview({
     required this.mediaStatus,
@@ -54,6 +94,7 @@ class SubtitleOverview {
     required this.free,
     required this.costAsr,
     required this.costTranslate,
+    this.outline,
   });
 
   factory SubtitleOverview.fromJson(Json j) {
@@ -70,6 +111,7 @@ class SubtitleOverview {
       free: j['free'] as bool,
       costAsr: cost['asr'] as int,
       costTranslate: cost['translate'] as int,
+      outline: j['outline'] == null ? null : VideoOutline.fromJson(j['outline'] as Json),
     );
   }
 
@@ -81,9 +123,10 @@ class SubtitleOverview {
   final bool free;
   final int costAsr;
   final int costTranslate;
+  final VideoOutline? outline;
 
   Iterable<SubtitleInfo> get ready => subtitles.where((s) => s.ready);
-  bool get busy => mediaStatus == 'processing' || subtitles.any((s) => s.busy);
+  bool get busy => mediaStatus == 'processing' || subtitles.any((s) => s.busy) || (outline?.busy ?? false);
   SubtitleInfo? byLang(String lang) =>
       ready.where((s) => s.lang == lang).firstOrNull;
   SubtitleInfo? get original =>
@@ -233,6 +276,108 @@ class TranscriptView extends StatelessWidget {
     );
   }
 }
+
+// ---------------- 章节 ----------------
+
+class ChapterView extends StatelessWidget {
+  const ChapterView({
+    super.key,
+    required this.video,
+    required this.outline,
+    required this.onSeek,
+    this.onRegenerate,
+  });
+
+  final VideoPlayerController video;
+  final VideoOutline outline;
+  final void Function(int ms) onSeek;
+  final VoidCallback? onRegenerate; // 只有自动分段、且配置了大模型时提供
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ValueListenableBuilder(
+      valueListenable: video,
+      builder: (_, v, _) {
+        final now = v.position.inMilliseconds;
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 100),
+          children: [
+            if (outline.summary.isNotEmpty || outline.keywords.isNotEmpty)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Icon(Icons.auto_awesome_rounded, size: 18, color: scheme.primary),
+                      const SizedBox(width: 6),
+                      Text('本节大意', style: theme.textTheme.titleSmall),
+                    ]),
+                    if (outline.summary.isNotEmpty) ...[const SizedBox(height: 8), Text(outline.summary)],
+                    if (outline.keywords.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Wrap(spacing: 6, runSpacing: 6, children: [
+                        for (final k in outline.keywords)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: scheme.primaryContainer.withValues(alpha: 0.5),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(k, style: TextStyle(fontSize: 12, color: scheme.onPrimaryContainer)),
+                          ),
+                      ]),
+                    ],
+                  ]),
+                ),
+              ),
+            if (outline.method == 'auto')
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+                child: Row(children: [
+                  Expanded(
+                    child: Text(
+                      '按语音停顿自动分段，标题取每段第一句。',
+                      style: TextStyle(color: scheme.outline, fontSize: 12),
+                    ),
+                  ),
+                  if (onRegenerate != null)
+                    TextButton.icon(
+                      onPressed: onRegenerate,
+                      icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+                      label: const Text('AI 重新分章节'),
+                    ),
+                ]),
+              ),
+            for (final (i, c) in outline.chapters.indexed)
+              ListTile(
+                selected: now >= c.start && now < c.end,
+                selectedTileColor: scheme.primaryContainer.withValues(alpha: 0.35),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                leading: CircleAvatar(
+                  radius: 14,
+                  backgroundColor: scheme.primary.withValues(alpha: 0.12),
+                  child: Text('${i + 1}', style: TextStyle(fontSize: 12, color: scheme.primary)),
+                ),
+                title: Text(c.title),
+                subtitle: Text(
+                  [formatMs(c.start), if (c.summary.isNotEmpty) c.summary].join(' · '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onTap: () => onSeek(c.start),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// 当前时间所在的章节
+Chapter? chapterAt(List<Chapter> chapters, int ms) =>
+    chapters.where((c) => ms >= c.start && ms < c.end).firstOrNull;
 
 // ---------------- 字幕设置 / 生成 ----------------
 

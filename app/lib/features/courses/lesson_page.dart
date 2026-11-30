@@ -317,6 +317,15 @@ class _LessonState extends ConsumerState<_Lesson> {
     if (mode != null && mounted) setState(() => _caption = mode);
   }
 
+  Future<void> _regenerateChapters() async {
+    try {
+      await ref.read(apiClientProvider).post<Json>('$_base/chapters');
+      await _loadSubtitles();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
   Future<void> _reload() async {
     final d = StudyData.fromJson(
       await ref.read(apiClientProvider).get<Json>('$_base/study'),
@@ -390,6 +399,10 @@ class _LessonState extends ConsumerState<_Lesson> {
       markers: _markers,
       onSeek: _seek,
       captions: _captionTracks,
+      chapterStarts: [
+        for (final c in _subs?.outline?.chapters ?? const <Chapter>[])
+          if (c.start > 0) c.start,
+      ],
       subtitleState: _subs == null
           ? null
           : (_subs!.busy ? 'busy' : (_caption.isOff ? 'off' : 'on')),
@@ -442,30 +455,49 @@ class _LessonState extends ConsumerState<_Lesson> {
     final trans = _subs?.ready
         .where((x) => x.source == 'translated')
         .firstOrNull;
-    final Widget timeline = origSegs == null || _video == null
+    final outline = _subs?.outline;
+    final tabs = <(String, Widget)>[
+      if (_video != null && outline != null && outline.ready)
+        (
+          '章节',
+          ChapterView(
+            video: _video!,
+            outline: outline,
+            onSeek: _seek,
+            onRegenerate:
+                outline.method == 'auto' &&
+                    _subs!.translateAvailable &&
+                    (ref
+                            .read(sessionProvider)
+                            .value
+                            ?.hasPerm('app:subtitle:generate') ??
+                        false)
+                ? _regenerateChapters
+                : null,
+          ),
+        ),
+      ('标记与笔记', markersPanel),
+      if (_video != null && origSegs != null)
+        (
+          '字幕文稿',
+          TranscriptView(
+            video: _video!,
+            segs: origSegs,
+            secondary: trans == null ? null : _segs[trans.id],
+            onSeek: _seek,
+          ),
+        ),
+    ];
+    final Widget timeline = tabs.length == 1
         ? markersPanel
         : DefaultTabController(
-            length: 2,
+            key: ValueKey(tabs.length), // 标签数量变化时重建，避免控制器长度不一致
+            length: tabs.length,
             child: Column(
               children: [
-                const TabBar(
-                  tabs: [
-                    Tab(text: '标记与笔记'),
-                    Tab(text: '字幕文稿'),
-                  ],
-                ),
+                TabBar(tabs: [for (final t in tabs) Tab(text: t.$1)]),
                 Expanded(
-                  child: TabBarView(
-                    children: [
-                      markersPanel,
-                      TranscriptView(
-                        video: _video!,
-                        segs: origSegs,
-                        secondary: trans == null ? null : _segs[trans.id],
-                        onSeek: _seek,
-                      ),
-                    ],
-                  ),
+                  child: TabBarView(children: [for (final t in tabs) t.$2]),
                 ),
               ],
             ),
@@ -522,6 +554,7 @@ class _PlayerArea extends StatelessWidget {
     required this.markers,
     required this.onSeek,
     this.captions = const [],
+    this.chapterStarts = const [],
     this.subtitleState,
     this.onSubtitle,
   });
@@ -532,6 +565,7 @@ class _PlayerArea extends StatelessWidget {
   final List<Marker> markers;
   final void Function(int ms) onSeek;
   final List<List<SubSeg>> captions;
+  final List<int> chapterStarts;
   final String? subtitleState; // null 未加载 / off / on / busy
   final VoidCallback? onSubtitle;
 
@@ -608,6 +642,7 @@ class _PlayerArea extends StatelessWidget {
             video: c,
             markers: markers,
             onSeek: onSeek,
+            chapterStarts: chapterStarts,
             subtitleState: subtitleState,
             onSubtitle: onSubtitle,
           ),
@@ -623,6 +658,7 @@ class _Controls extends StatelessWidget {
     required this.video,
     required this.markers,
     required this.onSeek,
+    this.chapterStarts = const [],
     this.subtitleState,
     this.onSubtitle,
   });
@@ -630,6 +666,7 @@ class _Controls extends StatelessWidget {
   final VideoPlayerController video;
   final List<Marker> markers;
   final void Function(int ms) onSeek;
+  final List<int> chapterStarts; // 章节起点（不含 0），进度条上画分隔
   final String? subtitleState;
   final VoidCallback? onSubtitle;
 
@@ -686,6 +723,21 @@ class _Controls extends StatelessWidget {
                                     backgroundColor: Colors.white12,
                                   ),
                                 ),
+                                if (total > 0)
+                                  for (final t in chapterStarts)
+                                    Positioned(
+                                      left:
+                                          (t / total).clamp(0, 1) *
+                                              box.maxWidth -
+                                          1,
+                                      child: IgnorePointer(
+                                        child: Container(
+                                          width: 2,
+                                          height: 10,
+                                          color: Colors.white70,
+                                        ),
+                                      ),
+                                    ),
                                 if (total > 0)
                                   for (final m in markers)
                                     Positioned(
