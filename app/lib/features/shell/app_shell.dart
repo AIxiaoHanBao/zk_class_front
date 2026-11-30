@@ -17,52 +17,110 @@ class AppShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(sessionProvider).value;
-    final menus = (me?.menus ?? const <AppMenu>[]).where((m) => appPages.containsKey(m.path)).toList();
+    final menus = (me?.menus ?? const <AppMenu>[])
+        .where((m) => appPages.containsKey(m.path))
+        .toList();
     if (menus.length < 2) return Scaffold(body: child);
 
-    final index = menus.indexWhere((m) => location.startsWith(m.path)).clamp(0, menus.length - 1);
+    final index = menus
+        .indexWhere((m) => location.startsWith(m.path))
+        .clamp(0, menus.length - 1);
     void go(int i) => context.go(menus[i].path);
     final wide = MediaQuery.sizeOf(context).width >= 840;
 
     if (wide) {
       return Scaffold(
-        body: Row(children: [
-          NavigationRail(
-            selectedIndex: index,
-            onDestinationSelected: go,
-            labelType: NavigationRailLabelType.all,
-            leading: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: BrandMark(size: 40),
+        body: Row(
+          children: [
+            NavigationRail(
+              selectedIndex: index,
+              onDestinationSelected: go,
+              labelType: NavigationRailLabelType.all,
+              leading: const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: BrandMark(size: 40),
+              ),
+              destinations: [
+                for (final m in menus)
+                  NavigationRailDestination(
+                    icon: Icon(menuIcon(m.icon)),
+                    selectedIcon: Icon(menuIcon(m.icon, selected: true)),
+                    label: Text(m.name),
+                  ),
+              ],
             ),
-            destinations: [
-              for (final m in menus)
-                NavigationRailDestination(
-                  icon: Icon(menuIcon(m.icon)),
-                  selectedIcon: Icon(menuIcon(m.icon, selected: true)),
-                  label: Text(m.name),
-                ),
-            ],
-          ),
-          const VerticalDivider(width: 1),
-          Expanded(child: child),
-        ]),
+            const VerticalDivider(width: 1),
+            Expanded(child: child),
+          ],
+        ),
       );
     }
 
+    // 手机底栏最多 5 个：入口多时显示前 3 个 +「更多」+「我的」，其余放进「更多」
+    final meMenu = menus.where((m) => m.path == '/me').firstOrNull;
+    final others = menus.where((m) => m.path != '/me').toList();
+    final overflow = menus.length > 5;
+    final List<AppMenu> bar = overflow
+        ? <AppMenu>[...others.take(3), ?meMenu]
+        : menus;
+    final more = overflow ? others.skip(3).toList() : const <AppMenu>[];
+    final inMore = more.indexWhere((m) => location.startsWith(m.path));
+    var barIndex = bar.indexWhere((m) => location.startsWith(m.path));
+    if (overflow && barIndex >= 3) barIndex += 1; // 「我的」排在「更多」后面
+    if (overflow && inMore >= 0) barIndex = 3; // 当前页在「更多」里：高亮「更多」
+    final moreIdx = overflow ? 3 : -1;
+
+    void openMore() => showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final m in more)
+              ListTile(
+                leading: Icon(menuIcon(m.icon)),
+                title: Text(m.name),
+                selected: location.startsWith(m.path),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  context.go(m.path);
+                },
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+
+    final destinations = [
+      for (final m in bar)
+        NavigationDestination(
+          icon: Icon(menuIcon(m.icon)),
+          selectedIcon: Icon(menuIcon(m.icon, selected: true)),
+          label: m.name,
+        ),
+    ];
+    if (overflow) {
+      destinations.insert(
+        moreIdx,
+        const NavigationDestination(
+          icon: Icon(Icons.apps_outlined),
+          selectedIcon: Icon(Icons.apps_rounded),
+          label: '更多',
+        ),
+      );
+    }
+    final barMenus = [...bar];
     return Scaffold(
       body: child,
       bottomNavigationBar: NavigationBar(
-        selectedIndex: index,
-        onDestinationSelected: go,
-        destinations: [
-          for (final m in menus)
-            NavigationDestination(
-              icon: Icon(menuIcon(m.icon)),
-              selectedIcon: Icon(menuIcon(m.icon, selected: true)),
-              label: m.name,
-            ),
-        ],
+        selectedIndex: barIndex.clamp(0, destinations.length - 1),
+        onDestinationSelected: (i) {
+          if (i == moreIdx) return openMore();
+          context.go(barMenus[overflow && i > moreIdx ? i - 1 : i].path);
+        },
+        destinations: destinations,
       ),
     );
   }

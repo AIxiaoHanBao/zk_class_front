@@ -8,6 +8,7 @@ const _icons = <String, (IconData, IconData)>{
   'event': (Icons.event_outlined, Icons.event_rounded),
   'person': (Icons.person_outline_rounded, Icons.person_rounded),
   'groups': (Icons.groups_outlined, Icons.groups_rounded),
+  'psychology': (Icons.psychology_outlined, Icons.psychology_rounded),
 };
 
 IconData menuIcon(String name, {bool selected = false}) {

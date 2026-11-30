@@ -8,6 +8,7 @@ import 'features/classes/assignment_page.dart';
 import 'features/classes/class_detail_page.dart';
 import 'features/classes/classes_page.dart';
 import 'features/common/placeholder_page.dart';
+import 'features/kb/kb_pages.dart';
 import 'features/common/splash_page.dart';
 import 'features/courses/course_detail_page.dart';
 import 'features/courses/courses_page.dart';
@@ -29,6 +30,7 @@ final Map<String, WidgetBuilder> appPages = {
         message: '课程表、AI 排课、番茄钟将在 M2 阶段实现',
       ),
   '/classes': (_) => const ClassesPage(),
+  '/kb': (_) => const KbListPage(),
   '/me': (_) => const MePage(),
 };
 
@@ -65,6 +67,15 @@ final Map<String, List<RouteBase>> appSubRoutes = {
           ),
         ),
       ],
+    ),
+  ],
+  '/kb': [
+    GoRoute(
+      path: ':id',
+      builder: (_, s) => KbDetailPage(
+        id: int.parse(s.pathParameters['id']!),
+        initialTab: s.uri.queryParameters['tab'] == 'sources' ? 1 : 0,
+      ),
     ),
   ],
   '/notes': [
