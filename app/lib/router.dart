@@ -6,6 +6,8 @@ import 'features/auth/login_page.dart';
 import 'features/auth/session.dart';
 import 'features/common/placeholder_page.dart';
 import 'features/common/splash_page.dart';
+import 'features/courses/course_detail_page.dart';
+import 'features/courses/courses_page.dart';
 import 'features/home/home_page.dart';
 import 'features/me/me_page.dart';
 import 'features/shell/app_shell.dart';
@@ -13,11 +15,7 @@ import 'features/shell/app_shell.dart';
 /// App 内已经实现的入口页面。后台「菜单管理」配置的入口 path 需要在这里有对应页面才会显示。
 final Map<String, WidgetBuilder> appPages = {
   '/home': (_) => const HomePage(),
-  '/courses': (_) => const PlaceholderPage(
-        title: '课程',
-        icon: Icons.school_outlined,
-        message: '我的课程、课程广场、上传课程将在 M1 阶段实现',
-      ),
+  '/courses': (_) => const CoursesPage(),
   '/notes': (_) => const PlaceholderPage(
         title: '笔记',
         icon: Icons.edit_note_outlined,
@@ -36,6 +34,13 @@ final Map<String, WidgetBuilder> appPages = {
   '/me': (_) => const MePage(),
 };
 
+/// 入口下的二级页面（仍在主框架里，底部导航保持高亮）
+final Map<String, List<RouteBase>> appSubRoutes = {
+  '/courses': [
+    GoRoute(path: ':id', builder: (_, s) => CourseDetailPage(id: int.parse(s.pathParameters['id']!))),
+  ],
+};
+
 String _firstPage(Me me) {
   for (final m in me.menus) {
     if (appPages.containsKey(m.path)) return m.path;
@@ -45,7 +50,7 @@ String _firstPage(Me me) {
 
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
-  ref.listen(sessionProvider, (_, __) => refresh.value++);
+  ref.listen(sessionProvider, (_, _) => refresh.value++);
   ref.onDispose(refresh.dispose);
 
   return GoRouter(
@@ -54,17 +59,24 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final session = ref.read(sessionProvider);
       final loc = state.matchedLocation;
-      if (!session.hasValue) return loc == '/splash' ? null : '/splash'; // 加载中或出错
+      // 启动时先去 splash 等登录状态，把原地址带上，加载完再回去（Web 刷新、深链接不丢页面）
+      if (!session.hasValue) {
+        if (loc == '/splash') return null;
+        return Uri(path: '/splash', queryParameters: {'from': state.uri.toString()}).toString();
+      }
       final me = session.value;
       if (me == null) return loc == '/login' ? null : '/login';
-      if (loc == '/login' || loc == '/splash') return _firstPage(me);
+      bool allowed(String path) => path == '/me' || me.menus.any((m) => path.startsWith(m.path));
+      if (loc == '/login' || loc == '/splash') {
+        final from = state.uri.queryParameters['from'];
+        return from != null && allowed(Uri.parse(from).path) ? from : _firstPage(me);
+      }
       // 没有被授权的入口直接跳走（「我的」始终可用）
-      final allowed = loc == '/me' || me.menus.any((m) => loc.startsWith(m.path));
-      return allowed ? null : _firstPage(me);
+      return allowed(loc) ? null : _firstPage(me);
     },
     routes: [
-      GoRoute(path: '/splash', builder: (_, __) => const SplashPage()),
-      GoRoute(path: '/login', builder: (_, __) => const LoginPage()),
+      GoRoute(path: '/splash', builder: (_, _) => const SplashPage()),
+      GoRoute(path: '/login', builder: (_, _) => const LoginPage()),
       ShellRoute(
         builder: (context, state, child) => AppShell(location: state.matchedLocation, child: child),
         routes: [
@@ -72,6 +84,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             GoRoute(
               path: e.key,
               pageBuilder: (context, _) => NoTransitionPage(child: Builder(builder: e.value)),
+              routes: appSubRoutes[e.key] ?? const [],
             ),
         ],
       ),

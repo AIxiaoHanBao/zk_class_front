@@ -1,8 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/theme.dart';
 import '../auth/session.dart';
+import '../courses/courses_api.dart';
+import '../courses/courses_page.dart';
+import '../courses/models.dart';
 
 class HomePage extends ConsumerWidget {
   const HomePage({super.key});
@@ -27,7 +31,10 @@ class HomePage extends ConsumerWidget {
     return Scaffold(
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: () => ref.read(sessionProvider.notifier).reload(),
+          onRefresh: () async {
+            ref.invalidate(myCoursesProvider);
+            await ref.read(sessionProvider.notifier).reload();
+          },
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
             children: [
@@ -63,11 +70,11 @@ class HomePage extends ConsumerWidget {
                 ]),
               ),
               const SizedBox(height: 12),
-              _Card(
+              const _Card(
                 icon: Icons.play_circle_outline_rounded,
                 iconColor: AppColors.mark,
                 title: '继续学习',
-                child: Text('最近看过的课程会出现在这里。', style: TextStyle(color: theme.colorScheme.outline)),
+                child: _ContinueLearning(),
               ),
             ],
           ),
@@ -81,6 +88,37 @@ class HomePage extends ConsumerWidget {
         label: const Text('快速笔记'),
       ),
     );
+  }
+}
+
+/// 最近学习、还没学完的课程（最多 3 门）
+class _ContinueLearning extends ConsumerWidget {
+  const _ContinueLearning();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final outline = Theme.of(context).colorScheme.outline;
+    final async = ref.watch(myCoursesProvider);
+    final list = (async.value ?? const <Course>[])
+        .where((c) => c.mine != null && c.mine!.status != BoardStatus.done && c.mine!.status != BoardStatus.archived)
+        .take(3)
+        .toList();
+    if (async.isLoading && list.isEmpty) return const LinearProgressIndicator();
+    if (list.isEmpty) {
+      return Text('还没有在学的课程。去「课程」新建或加入一门吧。', style: TextStyle(color: outline));
+    }
+    return Column(children: [
+      for (final c in list)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: CourseCover(course: c, size: 40),
+          title: Text(c.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text('${c.mine!.status.label} · 完成 ${(c.mine!.progress * 100).round()}%',
+              style: TextStyle(color: outline, fontSize: 12)),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => context.push('/courses/${c.id}'),
+        ),
+    ]);
   }
 }
 
@@ -111,7 +149,7 @@ class _Card extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16))),
-            if (trailing != null) trailing!,
+            ?trailing,
           ]),
           const SizedBox(height: 14),
           child,

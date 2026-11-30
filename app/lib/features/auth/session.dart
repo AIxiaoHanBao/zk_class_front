@@ -96,7 +96,7 @@ class SessionNotifier extends AsyncNotifier<Me?> {
   @override
   Future<Me?> build() async {
     // 任意接口 401 且刷新失败 → 视为退出登录
-    ref.listen(unauthorizedTickProvider, (_, __) => state = const AsyncData(null));
+    ref.listen(unauthorizedTickProvider, (_, _) => state = const AsyncData(null));
     final token = await ref.read(tokenStorageProvider).access;
     if (token == null) return null;
     try {
@@ -132,8 +132,8 @@ class SessionNotifier extends AsyncNotifier<Me?> {
 
   Future<void> updatePrivacy({bool? allowAiAnalysis, bool? allowPersonalizedPush}) async {
     await _api.patch<Map<String, dynamic>>('/auth/privacy', {
-      if (allowAiAnalysis != null) 'allow_ai_analysis': allowAiAnalysis,
-      if (allowPersonalizedPush != null) 'allow_personalized_push': allowPersonalizedPush,
+      'allow_ai_analysis': ?allowAiAnalysis,
+      'allow_personalized_push': ?allowPersonalizedPush,
     });
     await reload();
   }

@@ -118,3 +118,55 @@ export interface BalanceRow {
   used: number
   remaining: number
 }
+
+export type CourseStatus = 'draft' | 'published' | 'offline'
+export type ItemKind = 'chapter' | 'video' | 'doc' | 'image' | 'link' | 'text'
+
+export interface CourseRow {
+  id: number
+  title: string
+  description: string
+  tags: string[]
+  category: string
+  difficulty: number
+  status: CourseStatus
+  is_system: boolean
+  cover_url: string | null
+  cover_file_id: number | null
+  lesson_count?: number
+  learner_count?: number
+  created_at: string
+  updated_at: string
+}
+
+export interface CourseFile {
+  id: number
+  filename: string
+  mime: string
+  size: number
+  status: string
+}
+
+export interface CourseItemNode {
+  id: number
+  parent_id: number | null
+  kind: ItemKind
+  title: string
+  sort: number
+  url: string
+  content: string
+  status: string
+  file: CourseFile | null
+  children?: CourseItemNode[]
+}
+
+export interface CourseDetail extends CourseRow {
+  items: CourseItemNode[]
+}
+
+export interface UploadTicket {
+  file_id: number
+  upload_url: string
+  method: 'PUT'
+  headers: Record<string, string>
+}

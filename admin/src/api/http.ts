@@ -79,4 +79,19 @@ export async function request<T>(config: AxiosRequestConfig): Promise<T> {
 export const get = <T>(url: string, params?: object) => request<T>({ url, method: 'get', params })
 export const post = <T>(url: string, data?: object) => request<T>({ url, method: 'post', data })
 export const put = <T>(url: string, data?: object) => request<T>({ url, method: 'put', data })
+export const patch = <T>(url: string, data?: object) => request<T>({ url, method: 'patch', data })
 export const del = <T>(url: string) => request<T>({ url, method: 'delete' })
+
+/** 把文件直传到对象存储的预签名地址（不带登录头） */
+export async function putToStorage(
+  url: string,
+  file: Blob,
+  headers: Record<string, string>,
+  onProgress?: (percent: number) => void,
+): Promise<void> {
+  await axios.put(url, file, {
+    headers,
+    timeout: 0,
+    onUploadProgress: (e) => onProgress?.(e.total ? Math.round((e.loaded / e.total) * 100) : 0),
+  })
+}

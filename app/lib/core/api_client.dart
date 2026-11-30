@@ -92,6 +92,32 @@ class ApiClient {
   Future<T> post<T>(String path, [Object? data]) => _send(() => _dio.post(path, data: data));
 
   Future<T> patch<T>(String path, [Object? data]) => _send(() => _dio.patch(path, data: data));
+
+  Future<T> put<T>(String path, [Object? data]) => _send(() => _dio.put(path, data: data));
+
+  Future<T> delete<T>(String path) => _send(() => _dio.delete(path));
+
+  /// 把文件直传到对象存储的预签名地址（不带登录头，不走统一返回格式）
+  Future<void> putToStorage(
+    String url,
+    Stream<List<int>> data, {
+    required int length,
+    required Map<String, String> headers,
+    void Function(int sent, int total)? onProgress,
+  }) async {
+    try {
+      await Dio().put<void>(
+        url,
+        data: data,
+        options: Options(headers: {...headers, Headers.contentLengthHeader: length}),
+        onSendProgress: onProgress,
+      );
+    } on DioException catch (e) {
+      throw ApiException(
+        e.type == DioExceptionType.connectionError ? '上传失败：连不上存储服务' : '上传失败（${e.response?.statusCode ?? '网络错误'}）',
+      );
+    }
+  }
 }
 
 final tokenStorageProvider = Provider<TokenStorage>((ref) => TokenStorage());

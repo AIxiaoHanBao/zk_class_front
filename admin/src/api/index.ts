@@ -1,13 +1,18 @@
-import { del, get, post, put, type Page } from './http'
+import { del, get, patch, post, put, putToStorage, request, type Page } from './http'
 import type {
   BalanceRow,
   CostRow,
+  CourseDetail,
+  CourseFile,
+  CourseItemNode,
+  CourseRow,
   MeInfo,
   MenuNode,
   OperLogRow,
   PlanRow,
   PostRow,
   RoleRow,
+  UploadTicket,
   UserRow,
 } from './types'
 
@@ -65,4 +70,25 @@ export const billingApi = {
   balances: (params: object) => get<Page<BalanceRow>>('/system/ai-quota/balances', params),
   adjust: (userId: number, delta: number, reason: string) =>
     post(`/system/ai-quota/${userId}/adjust`, { delta, reason }),
+}
+
+export const courseApi = {
+  list: (params: object) => get<Page<CourseRow>>('/system/courses', params),
+  detail: (id: number) => get<CourseDetail>(`/system/courses/${id}`),
+  create: (data: object) => post<CourseRow>('/system/courses', data),
+  update: (id: number, data: object) => patch<CourseRow>(`/system/courses/${id}`, data),
+  remove: (id: number) => del(`/system/courses/${id}`),
+  addItem: (id: number, data: object) => post<CourseItemNode>(`/system/courses/${id}/items`, data),
+  updateItem: (id: number, itemId: number, data: object) =>
+    patch<CourseItemNode>(`/system/courses/${id}/items/${itemId}`, data),
+  removeItem: (id: number, itemId: number) => del(`/system/courses/${id}/items/${itemId}`),
+  reorder: (id: number, order: { id: number; parent_id: number | null; sort: number }[]) =>
+    request<CourseItemNode[]>({ url: `/system/courses/${id}/items/order`, method: 'put', data: order }),
+  fileUrl: (id: number, itemId: number) => get<{ url: string }>(`/system/courses/${id}/items/${itemId}/file`),
+  /** 申请地址 → 直传 → 确认，返回文件信息（系统课程文件不计入任何人的配额） */
+  async upload(file: File, mime: string, onProgress?: (p: number) => void): Promise<CourseFile> {
+    const t = await post<UploadTicket>('/system/courses/upload', { filename: file.name, size: file.size, mime })
+    await putToStorage(t.upload_url, file, t.headers, onProgress)
+    return post<CourseFile>(`/system/courses/upload/${t.file_id}/complete`)
+  },
 }
