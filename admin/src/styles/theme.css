@@ -1,0 +1,94 @@
+/* 知序品牌主题：取自 logo 的藏青 #0b3a8c + 亮蓝 #1565e0 + 青 #33cff5，白底蓝强调 */
+:root {
+  --kc-navy: #0b3a8c;
+  --kc-primary: #1565e0;
+  --kc-cyan: #33cff5;
+  --kc-gradient: linear-gradient(45deg, #0b3a8c 0%, #1565e0 55%, #33cff5 100%);
+  --kc-bg: #f5f8fe;
+  --kc-surface: #ffffff;
+  --kc-text: #1b2a44;
+  --kc-muted: #6b7a93;
+  --kc-border: #e3eaf6;
+  --kc-sidebar: #ffffff;
+  --kc-ai: #33cff5;
+  --kc-mark: #ffb547;
+
+  --el-color-primary: #1565e0;
+  --el-color-primary-light-3: #5b93e9;
+  --el-color-primary-light-5: #8ab2f0;
+  --el-color-primary-light-7: #b9d1f6;
+  --el-color-primary-light-8: #d0e0f9;
+  --el-color-primary-light-9: #e8f0fc;
+  --el-color-primary-dark-2: #1151b3;
+  --el-border-radius-base: 10px;
+  --el-border-radius-small: 8px;
+  --el-bg-color-page: var(--kc-bg);
+  --el-font-family: 'HarmonyOS Sans SC', 'MiSans', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+}
+
+html.dark {
+  --kc-primary: #6fa8ff;
+  --kc-bg: #0c1424;
+  --kc-surface: #141e33;
+  --kc-text: #e3eaf6;
+  --kc-muted: #8c9ab3;
+  --kc-border: #24324d;
+  --kc-sidebar: #111a2c;
+  --el-bg-color: #141e33;
+  --el-bg-color-page: #0c1424;
+  --el-color-primary: #6fa8ff;
+  --el-color-primary-light-3: #4f83cc;
+  --el-color-primary-light-5: #3d66a0;
+  --el-color-primary-light-7: #2b4873;
+  --el-color-primary-light-8: #23395c;
+  --el-color-primary-light-9: #1a2a45;
+  --el-color-primary-dark-2: #8cbaff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--kc-bg);
+  color: var(--kc-text);
+  font-family: var(--el-font-family);
+  -webkit-font-smoothing: antialiased;
+}
+
+.kc-card {
+  background: var(--kc-surface);
+  border: 1px solid var(--kc-border);
+  border-radius: 16px;
+  padding: 20px;
+}
+
+.kc-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.kc-toolbar .spacer {
+  flex: 1;
+}
+
+.kc-pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.el-card,
+.el-dialog {
+  border-radius: 16px;
+}

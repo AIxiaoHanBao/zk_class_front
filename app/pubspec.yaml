@@ -1,0 +1,41 @@
+name: kc_app
+description: AI 学习课程管理平台 - 用户端（手机 + Web）
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.6.0 <4.0.0"
+  flutter: ">=3.27.0" # CardThemeData / Color.withValues
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_riverpod: ^3.5.0
+  go_router: ^18.1.4
+  dio: ^5.11.1
+  flutter_secure_storage: ^11.2.0
+  material_ui: ^1.11.1
+  cupertino_ui: ^1.1.7
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/brand/
+
+  # 内置中文字体：Noto Sans SC（SIL OFL 1.1，见 assets/fonts/OFL.txt）
+  # 由可变字体切出 400/700 两个字重，并裁剪到 GB2312 全部 6763 字 + 常用符号，避免 Web 端从 Google 字体服务器下载
+  fonts:
+    - family: NotoSansSC
+      fonts:
+        - asset: assets/fonts/NotoSansSC-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/NotoSansSC-Bold.ttf
+          weight: 700

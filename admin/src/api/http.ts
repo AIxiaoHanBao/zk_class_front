@@ -1,0 +1,82 @@
+import axios, { AxiosError, type AxiosRequestConfig } from 'axios'
+import { ElMessage } from 'element-plus'
+import { tokenStore } from '@/utils/token'
+
+export interface ApiResp<T> {
+  code: number
+  message: string
+  data: T
+}
+
+export interface Page<T> {
+  items: T[]
+  total: number
+  page: number
+  size: number
+}
+
+const http = axios.create({ baseURL: '/api/v1', timeout: 20000 })
+
+http.interceptors.request.use((config) => {
+  const token = tokenStore.access
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
+})
+
+// access token 过期时用 refresh token 换新，并发请求共用同一次刷新
+let refreshing: Promise<boolean> | null = null
+async function tryRefresh(): Promise<boolean> {
+  const refresh = tokenStore.refresh
+  if (!refresh) return false
+  refreshing ??= axios
+    .post<ApiResp<{ access_token: string; refresh_token: string }>>('/api/v1/auth/refresh', {
+      refresh_token: refresh,
+    })
+    .then((r) => {
+      tokenStore.set(r.data.data.access_token, r.data.data.refresh_token)
+      return true
+    })
+    .catch(() => false)
+    .finally(() => {
+      refreshing = null
+    })
+  return refreshing
+}
+
+function toLogin() {
+  tokenStore.clear()
+  if (location.pathname !== '/login') {
+    location.href = `/login?redirect=${encodeURIComponent(location.pathname + location.search)}`
+  }
+}
+
+http.interceptors.response.use(
+  (resp) => resp,
+  async (error: AxiosError<ApiResp<unknown>>) => {
+    const status = error.response?.status
+    const body = error.response?.data
+    const cfg = error.config as AxiosRequestConfig & { _retried?: boolean }
+    if (status === 401 && cfg && !cfg._retried && !cfg.url?.includes('/auth/')) {
+      cfg._retried = true
+      if (await tryRefresh()) return http(cfg)
+      toLogin()
+      return Promise.reject(error)
+    }
+    if (status === 401 && !cfg?.url?.includes('/auth/login')) {
+      toLogin()
+    }
+    ElMessage.error(body?.message || error.message || '请求失败')
+    return Promise.reject(error)
+  },
+)
+
+/** 发送请求并直接返回 data 字段 */
+export async function request<T>(config: AxiosRequestConfig): Promise<T> {
+  const r = await http.request<ApiResp<T>>(config)
+  return r.data.data
+}
+
+export const get = <T>(url: string, params?: object) => request<T>({ url, method: 'get', params })
+export const post = <T>(url: string, data?: object) => request<T>({ url, method: 'post', data })
+export const put = <T>(url: string, data?: object) => request<T>({ url, method: 'put', data })
+export const del = <T>(url: string) => request<T>({ url, method: 'delete' })

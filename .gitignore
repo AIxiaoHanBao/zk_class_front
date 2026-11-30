@@ -1,0 +1,17 @@
+# 机密
+.env
+.env.*
+!.env.example
+
+# Node / Vue
+node_modules/
+dist/
+*.local
+
+# Flutter（app/.gitignore 里还有更细的规则）
+.dart_tool/
+build/
+
+# 系统 / 本地工具
+.DS_Store
+.claude/settings.local.json
