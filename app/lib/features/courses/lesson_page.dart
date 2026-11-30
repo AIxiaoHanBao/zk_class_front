@@ -12,6 +12,7 @@ import '../notes/notes_api.dart';
 import 'courses_api.dart';
 import 'courses_page.dart' show showError;
 import 'models.dart';
+import 'subtitles.dart';
 
 // ---------------- 数据 ----------------
 
@@ -162,6 +163,12 @@ class _LessonState extends ConsumerState<_Lesson> {
   late bool _done = widget.initial.item.done;
   Timer? _saveTimer;
   int _lastSavedSec = -1;
+
+  // 字幕
+  SubtitleOverview? _subs;
+  final Map<int, List<SubSeg>> _segs = {}; // 字幕 id → 分段
+  CaptionMode _caption = CaptionMode.off;
+  Timer? _subPoll;
   late final CoursesApi _api = ref.read(coursesApiProvider);
 
   CourseItem get _item => widget.initial.item;
@@ -197,6 +204,7 @@ class _LessonState extends ConsumerState<_Lesson> {
             }
           });
       c.addListener(_onTick);
+      _loadSubtitles(autoSelect: true);
       _saveTimer = Timer.periodic(
         const Duration(seconds: 10),
         (_) => _savePosition(),
@@ -207,6 +215,7 @@ class _LessonState extends ConsumerState<_Lesson> {
   @override
   void dispose() {
     _saveTimer?.cancel();
+    _subPoll?.cancel();
     _savePosition();
     _video?.removeListener(_onTick);
     _video?.dispose();
@@ -243,6 +252,69 @@ class _LessonState extends ConsumerState<_Lesson> {
     if (c == null || !c.value.isInitialized) return;
     await c.seekTo(Duration(milliseconds: ms));
     if (!c.value.isPlaying) c.play();
+  }
+
+  /// 读取字幕列表；有任务在跑时每 4 秒轮询一次，完成后自动打开字幕
+  Future<void> _loadSubtitles({bool autoSelect = false}) async {
+    try {
+      final o = SubtitleOverview.fromJson(
+        await ref.read(apiClientProvider).get<Json>('$_base/subtitles'),
+      );
+      for (final sub in o.ready) {
+        if (!_segs.containsKey(sub.id)) {
+          final d = await ref
+              .read(apiClientProvider)
+              .get<Json>('$_base/subtitles/${sub.id}');
+          _segs[sub.id] = (d['segments'] as List)
+              .map((e) => SubSeg.fromJson(e as Json))
+              .toList();
+        }
+      }
+      if (!mounted) return;
+      final wasBusy = _subs?.busy ?? false;
+      setState(() {
+        _subs = o;
+        // 第一次进来或刚生成完：默认打开原文字幕
+        if ((autoSelect || (wasBusy && !o.busy)) &&
+            _caption.isOff &&
+            o.ready.isNotEmpty) {
+          final orig =
+              o.ready.where((x) => x.source == 'asr').firstOrNull ??
+              o.ready.first;
+          _caption = CaptionMode.single(orig.lang);
+        }
+      });
+      _subPoll?.cancel();
+      if (o.busy) _subPoll = Timer(const Duration(seconds: 4), _loadSubtitles);
+    } catch (_) {
+      // 字幕是附加功能，加载失败不影响看视频
+    }
+  }
+
+  List<List<SubSeg>> get _captionTracks {
+    final o = _subs;
+    if (o == null || _caption.isOff) return const [];
+    // 双语：原文在上
+    final langs = _caption == CaptionMode.bilingual
+        ? ([o.original?.lang ?? 'zh', o.original?.lang == 'en' ? 'zh' : 'en'])
+        : _caption.langs;
+    return [for (final l in langs) ?_segs[o.byLang(l)?.id]];
+  }
+
+  Future<void> _openSubtitleSheet() async {
+    final o = _subs;
+    if (o == null) return;
+    final mode = await showSubtitleSheet(
+      context,
+      overview: o,
+      current: _caption,
+      basePath: _base,
+      canGenerate:
+          ref.read(sessionProvider).value?.hasPerm('app:subtitle:generate') ??
+          false,
+      onRequested: _loadSubtitles,
+    );
+    if (mode != null && mounted) setState(() => _caption = mode);
   }
 
   Future<void> _reload() async {
@@ -317,6 +389,11 @@ class _LessonState extends ConsumerState<_Lesson> {
       item: _item,
       markers: _markers,
       onSeek: _seek,
+      captions: _captionTracks,
+      subtitleState: _subs == null
+          ? null
+          : (_subs!.busy ? 'busy' : (_caption.isOff ? 'off' : 'on')),
+      onSubtitle: _openSubtitleSheet,
     );
     final actions = _video == null
         ? const SizedBox.shrink()
@@ -349,7 +426,7 @@ class _LessonState extends ConsumerState<_Lesson> {
               ],
             ),
           );
-    final timeline = _Timeline(
+    final markersPanel = _Timeline(
       markers: _markers,
       notes: _notes,
       onSeek: _video == null ? null : _seek,
@@ -359,6 +436,40 @@ class _LessonState extends ConsumerState<_Lesson> {
         _reload();
       },
     );
+    // 有字幕时多一个「字幕文稿」标签：全文按时间排，点一句跳过去，双语时译文显示在下面
+    final orig = _subs?.ready.where((x) => x.source == 'asr').firstOrNull;
+    final origSegs = orig == null ? null : _segs[orig.id];
+    final trans = _subs?.ready
+        .where((x) => x.source == 'translated')
+        .firstOrNull;
+    final Widget timeline = origSegs == null || _video == null
+        ? markersPanel
+        : DefaultTabController(
+            length: 2,
+            child: Column(
+              children: [
+                const TabBar(
+                  tabs: [
+                    Tab(text: '标记与笔记'),
+                    Tab(text: '字幕文稿'),
+                  ],
+                ),
+                Expanded(
+                  child: TabBarView(
+                    children: [
+                      markersPanel,
+                      TranscriptView(
+                        video: _video!,
+                        segs: origSegs,
+                        secondary: trans == null ? null : _segs[trans.id],
+                        onSeek: _seek,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
 
     return Scaffold(
       appBar: AppBar(
@@ -410,6 +521,9 @@ class _PlayerArea extends StatelessWidget {
     required this.item,
     required this.markers,
     required this.onSeek,
+    this.captions = const [],
+    this.subtitleState,
+    this.onSubtitle,
   });
 
   final VideoPlayerController? video;
@@ -417,6 +531,9 @@ class _PlayerArea extends StatelessWidget {
   final CourseItem item;
   final List<Marker> markers;
   final void Function(int ms) onSeek;
+  final List<List<SubSeg>> captions;
+  final String? subtitleState; // null 未加载 / off / on / busy
+  final VoidCallback? onSubtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -470,6 +587,7 @@ class _PlayerArea extends StatelessWidget {
                           child: VideoPlayer(c),
                         ),
                       ),
+                      CaptionOverlay(video: c, tracks: captions),
                       if (!v.isPlaying)
                         const CircleAvatar(
                           radius: 28,
@@ -486,7 +604,13 @@ class _PlayerArea extends StatelessWidget {
               },
             ),
           ),
-          _Controls(video: c, markers: markers, onSeek: onSeek),
+          _Controls(
+            video: c,
+            markers: markers,
+            onSeek: onSeek,
+            subtitleState: subtitleState,
+            onSubtitle: onSubtitle,
+          ),
         ],
       ),
     );
@@ -499,11 +623,15 @@ class _Controls extends StatelessWidget {
     required this.video,
     required this.markers,
     required this.onSeek,
+    this.subtitleState,
+    this.onSubtitle,
   });
 
   final VideoPlayerController video;
   final List<Marker> markers;
   final void Function(int ms) onSeek;
+  final String? subtitleState;
+  final VoidCallback? onSubtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -591,6 +719,26 @@ class _Controls extends StatelessWidget {
                         },
                       ),
               ),
+              if (subtitleState != null)
+                IconButton(
+                  tooltip: subtitleState == 'busy' ? '字幕生成中' : '字幕',
+                  color: subtitleState == 'on' ? AppColors.sky : Colors.white,
+                  onPressed: onSubtitle,
+                  icon: subtitleState == 'busy'
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white70,
+                          ),
+                        )
+                      : Icon(
+                          subtitleState == 'on'
+                              ? Icons.closed_caption_rounded
+                              : Icons.closed_caption_off_outlined,
+                        ),
+                ),
               PopupMenuButton<double>(
                 tooltip: '倍速',
                 initialValue: v.playbackSpeed,
