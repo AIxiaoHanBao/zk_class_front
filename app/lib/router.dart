@@ -8,6 +8,9 @@ import 'features/common/placeholder_page.dart';
 import 'features/common/splash_page.dart';
 import 'features/courses/course_detail_page.dart';
 import 'features/courses/courses_page.dart';
+import 'features/courses/lesson_page.dart';
+import 'features/notes/note_editor_page.dart';
+import 'features/notes/notes_page.dart';
 import 'features/home/home_page.dart';
 import 'features/me/me_page.dart';
 import 'features/shell/app_shell.dart';
@@ -16,11 +19,7 @@ import 'features/shell/app_shell.dart';
 final Map<String, WidgetBuilder> appPages = {
   '/home': (_) => const HomePage(),
   '/courses': (_) => const CoursesPage(),
-  '/notes': (_) => const PlaceholderPage(
-        title: '笔记',
-        icon: Icons.edit_note_outlined,
-        message: 'Markdown 笔记、快速笔记收件箱将在 M1 阶段实现',
-      ),
+  '/notes': (_) => const NotesPage(),
   '/plan': (_) => const PlaceholderPage(
         title: '计划',
         icon: Icons.event_outlined,
@@ -37,7 +36,25 @@ final Map<String, WidgetBuilder> appPages = {
 /// 入口下的二级页面（仍在主框架里，底部导航保持高亮）
 final Map<String, List<RouteBase>> appSubRoutes = {
   '/courses': [
-    GoRoute(path: ':id', builder: (_, s) => CourseDetailPage(id: int.parse(s.pathParameters['id']!))),
+    GoRoute(
+      path: ':id',
+      builder: (_, s) => CourseDetailPage(id: int.parse(s.pathParameters['id']!)),
+      routes: [
+        // 学习页；?t=毫秒 从笔记里的时间链接跳进来
+        GoRoute(
+          path: 'items/:itemId',
+          builder: (_, s) => LessonPage(
+            courseId: int.parse(s.pathParameters['id']!),
+            itemId: int.parse(s.pathParameters['itemId']!),
+            startMs: int.tryParse(s.uri.queryParameters['t'] ?? ''),
+          ),
+        ),
+      ],
+    ),
+  ],
+  '/notes': [
+    GoRoute(path: 'new', builder: (_, _) => const NoteEditorPage()),
+    GoRoute(path: ':id', builder: (_, s) => NoteEditorPage(id: int.parse(s.pathParameters['id']!))),
   ],
 };
 

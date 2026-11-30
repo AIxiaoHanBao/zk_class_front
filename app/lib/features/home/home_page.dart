@@ -80,13 +80,14 @@ class HomePage extends ConsumerWidget {
           ),
         ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('快速笔记将在 M1 阶段实现')),
-        ),
-        icon: const Icon(Icons.edit_rounded),
-        label: const Text('快速笔记'),
-      ),
+      // 快速笔记：先进收件箱，之后再归到课程里
+      floatingActionButton: me.hasPerm('app:note:edit')
+          ? FloatingActionButton.extended(
+              onPressed: () => context.push('/notes/new'),
+              icon: const Icon(Icons.edit_rounded),
+              label: const Text('快速笔记'),
+            )
+          : null,
     );
   }
 }

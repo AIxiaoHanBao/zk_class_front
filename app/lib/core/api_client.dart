@@ -4,13 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'config.dart';
 import 'token_storage.dart';
 
+typedef Json = Map<String, dynamic>;
+
 /// 后端统一返回 {code, message, data}；失败时抛出 ApiException。
 class ApiException implements Exception {
-  ApiException(this.message, {this.code, this.status});
+  ApiException(this.message, {this.code, this.status, this.data});
 
   final String message;
   final int? code;
   final int? status;
+
+  /// 出错时后端附带的数据（如笔记同步冲突时的最新内容）
+  final Object? data;
 
   bool get unauthorized => status == 401;
 
@@ -82,6 +87,7 @@ class ApiClient {
         msg ?? (e.type == DioExceptionType.connectionError ? '网络连接失败，请检查网络' : '请求失败'),
         code: body is Map ? body['code'] as int? : null,
         status: e.response?.statusCode,
+        data: body is Map ? body['data'] : null,
       );
     }
   }

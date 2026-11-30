@@ -348,8 +348,11 @@ class _LessonTile extends ConsumerWidget {
               actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('关闭'))],
             ),
           );
-        case ItemKind.video || ItemKind.doc || ItemKind.image:
-          // 视频播放页（标记、快速笔记）是下一步；现在先用系统 / 浏览器打开
+        case ItemKind.video:
+          await context.push('/courses/${course.id}/items/${item.id}');
+          onChanged(); // 回来后刷新进度
+        case ItemKind.doc || ItemKind.image:
+          // 文档预览和大纲在后面做；现在先用系统 / 浏览器打开
           final url = await api.fileUrl(course.id, item.id);
           await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
         case ItemKind.chapter:

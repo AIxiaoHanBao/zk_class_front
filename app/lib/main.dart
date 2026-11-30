@@ -2,6 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 // Material / Cupertino 的本地化已迁到 material_ui / cupertino_ui，这里只取通用 Widgets 本地化
 import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/brand.dart';
@@ -9,6 +10,8 @@ import 'core/theme.dart';
 import 'router.dart';
 
 void main() {
+  // Web：push 进入的页面（课程详情、学习页、笔记）也更新地址栏，刷新和分享链接不丢页面
+  GoRouter.optionURLReflectsImperativeAPIs = true;
   runApp(const ProviderScope(child: KcApp()));
 }
 

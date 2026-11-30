@@ -4,8 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api_client.dart';
 import 'models.dart';
 
-typedef Json = Map<String, dynamic>;
-
 /// 我的课程（自建 + 已加入）
 final myCoursesProvider = FutureProvider.autoDispose<List<Course>>((ref) async {
   final list = await ref.watch(apiClientProvider).get<List<dynamic>>('/courses/mine');

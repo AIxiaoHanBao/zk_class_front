@@ -1,0 +1,820 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:video_player/video_player.dart';
+
+import '../../core/api_client.dart';
+import '../../core/theme.dart';
+import '../auth/session.dart';
+import '../notes/notes_api.dart';
+import 'courses_api.dart';
+import 'courses_page.dart' show showError;
+import 'models.dart';
+
+// ---------------- 数据 ----------------
+
+enum MarkerKind {
+  key('key', '重点', Icons.star_rounded, AppColors.mark),
+  question('question', '疑问', Icons.help_rounded, Color(0xFFE5484D)),
+  review('review', '复习', Icons.replay_rounded, AppColors.sky),
+  custom('custom', '标记', Icons.bookmark_rounded, AppColors.cyan);
+
+  const MarkerKind(this.code, this.label, this.icon, this.color);
+  final String code;
+  final String label;
+  final IconData icon;
+  final Color color;
+
+  static MarkerKind of(String c) =>
+      values.firstWhere((k) => k.code == c, orElse: () => custom);
+}
+
+class Marker {
+  Marker({
+    required this.id,
+    required this.timeMs,
+    required this.kind,
+    required this.label,
+    required this.note,
+  });
+
+  factory Marker.fromJson(Json j) => Marker(
+    id: j['id'] as int,
+    timeMs: j['time_ms'] as int,
+    kind: MarkerKind.of(j['kind'] as String),
+    label: j['label'] as String? ?? '',
+    note: j['note'] as String? ?? '',
+  );
+
+  final int id;
+  final int timeMs;
+  final MarkerKind kind;
+  final String label;
+  final String note;
+}
+
+class StudyData {
+  StudyData({
+    required this.courseTitle,
+    required this.item,
+    required this.fileUrl,
+    required this.positionSec,
+    required this.markers,
+    required this.notes,
+  });
+
+  factory StudyData.fromJson(Json j) => StudyData(
+    courseTitle: (j['course'] as Json)['title'] as String,
+    item: CourseItem.fromJson(j['item'] as Json),
+    fileUrl: j['file_url'] as String?,
+    positionSec: (j['item'] as Json)['position_sec'] as int? ?? 0,
+    markers: (j['markers'] as List)
+        .map((e) => Marker.fromJson(e as Json))
+        .toList(),
+    notes: (j['notes'] as List).map((e) => Note.fromJson(e as Json)).toList(),
+  );
+
+  final String courseTitle;
+  final CourseItem item;
+  final String? fileUrl;
+  final int positionSec;
+  final List<Marker> markers;
+  final List<Note> notes;
+}
+
+final studyProvider = FutureProvider.autoDispose.family<StudyData, (int, int)>((
+  ref,
+  key,
+) async {
+  final (cid, iid) = key;
+  return StudyData.fromJson(
+    await ref
+        .watch(apiClientProvider)
+        .get<Json>('/courses/$cid/items/$iid/study'),
+  );
+});
+
+/// web 上时长未知时 video_player 返回一个很大的负数，原生端可能是 0
+bool hasKnownDuration(VideoPlayerValue v) =>
+    v.isInitialized && v.duration > Duration.zero;
+
+// ---------------- 页面 ----------------
+
+/// 视频学习页：播放、进度条标记、一键打标记、不暂停的快速笔记、时间线跳转。
+class LessonPage extends ConsumerWidget {
+  const LessonPage({
+    super.key,
+    required this.courseId,
+    required this.itemId,
+    this.startMs,
+  });
+
+  final int courseId;
+  final int itemId;
+  final int? startMs; // 从笔记里的时间链接跳进来
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(studyProvider((courseId, itemId)));
+    return async.when(
+      loading: () => Scaffold(
+        appBar: AppBar(),
+        body: const Center(child: CircularProgressIndicator()),
+      ),
+      error: (e, _) => Scaffold(
+        appBar: AppBar(),
+        body: Center(child: Text(e is ApiException ? e.message : '$e')),
+      ),
+      // 只在第一次加载时创建播放器；之后标记 / 笔记刷新走 _Lesson 内部状态，不重建视频
+      data: (d) => _Lesson(
+        key: ValueKey('$courseId-$itemId'),
+        courseId: courseId,
+        initial: d,
+        startMs: startMs,
+      ),
+    );
+  }
+}
+
+class _Lesson extends ConsumerStatefulWidget {
+  const _Lesson({
+    super.key,
+    required this.courseId,
+    required this.initial,
+    this.startMs,
+  });
+
+  final int courseId;
+  final StudyData initial;
+  final int? startMs;
+
+  @override
+  ConsumerState<_Lesson> createState() => _LessonState();
+}
+
+class _LessonState extends ConsumerState<_Lesson> {
+  VideoPlayerController? _video;
+  String? _videoError;
+  late List<Marker> _markers = widget.initial.markers;
+  late List<Note> _notes = widget.initial.notes;
+  late bool _done = widget.initial.item.done;
+  Timer? _saveTimer;
+  int _lastSavedSec = -1;
+  late final CoursesApi _api = ref.read(coursesApiProvider);
+
+  CourseItem get _item => widget.initial.item;
+  String get _base => '/courses/${widget.courseId}/items/${_item.id}';
+
+  @override
+  void initState() {
+    super.initState();
+    final url = widget.initial.fileUrl;
+    if (_item.kind == ItemKind.video && url != null) {
+      final c = VideoPlayerController.networkUrl(Uri.parse(url));
+      _video = c;
+      c
+          .initialize()
+          .then((_) async {
+            if (!mounted) return;
+            final start = widget.startMs != null
+                ? Duration(milliseconds: widget.startMs!)
+                : Duration(seconds: widget.initial.positionSec);
+            // 上次看到快结尾了就从头开始
+            final known = hasKnownDuration(c.value);
+            if (start > Duration.zero &&
+                (!known ||
+                    start < c.value.duration - const Duration(seconds: 5))) {
+              await c.seekTo(start);
+            }
+            setState(() {});
+            c.play();
+          })
+          .catchError((Object e) {
+            if (mounted) {
+              setState(() => _videoError = '视频加载失败，可能是格式不支持（建议 MP4 / H.264）');
+            }
+          });
+      c.addListener(_onTick);
+      _saveTimer = Timer.periodic(
+        const Duration(seconds: 10),
+        (_) => _savePosition(),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _saveTimer?.cancel();
+    _savePosition();
+    _video?.removeListener(_onTick);
+    _video?.dispose();
+    super.dispose();
+  }
+
+  int get _nowMs => _video?.value.position.inMilliseconds ?? 0;
+
+  /// 看到 90% 自动算完成
+  void _onTick() {
+    final v = _video!.value;
+    if (_done || !v.isInitialized || !hasKnownDuration(v)) return;
+    if (v.position.inMilliseconds >= v.duration.inMilliseconds * 0.9) {
+      _done = true;
+      _api
+          .setDone(widget.courseId, _item.id, true)
+          .then((_) => ref.invalidate(courseDetailProvider(widget.courseId)));
+    }
+  }
+
+  void _savePosition() {
+    final v = _video?.value;
+    if (v == null || !v.isInitialized) return;
+    final sec = v.position.inSeconds;
+    if (sec == _lastSavedSec) return;
+    _lastSavedSec = sec;
+    ref.read(apiClientProvider).post<Json>('$_base/progress', {
+      'position_sec': sec,
+    }).ignore();
+  }
+
+  Future<void> _seek(int ms) async {
+    final c = _video;
+    if (c == null || !c.value.isInitialized) return;
+    await c.seekTo(Duration(milliseconds: ms));
+    if (!c.value.isPlaying) c.play();
+  }
+
+  Future<void> _reload() async {
+    final d = StudyData.fromJson(
+      await ref.read(apiClientProvider).get<Json>('$_base/study'),
+    );
+    if (!mounted) return;
+    setState(() {
+      _markers = d.markers;
+      _notes = d.notes;
+    });
+  }
+
+  Future<void> _addMarker(MarkerKind kind) async {
+    final at = _nowMs;
+    try {
+      await ref.read(apiClientProvider).post<Json>('$_base/markers', {
+        'time_ms': at,
+        'kind': kind.code,
+      });
+      await _reload();
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text('已在 ${formatMs(at)} 标记「${kind.label}」'),
+              duration: const Duration(seconds: 1),
+            ),
+          );
+      }
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  Future<void> _deleteMarker(Marker m) async {
+    try {
+      await ref.read(apiClientProvider).delete<void>('$_base/markers/${m.id}');
+      await _reload();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  /// 快速笔记：半屏弹层，视频继续播放
+  Future<void> _quickNote() async {
+    final at = _video == null ? null : _nowMs;
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useRootNavigator: true,
+      barrierColor: Colors.black12,
+      builder: (_) => _QuickNoteSheet(
+        courseId: widget.courseId,
+        itemId: _item.id,
+        anchorMs: at,
+      ),
+    );
+    if (saved == true) await _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canNote =
+        ref.watch(sessionProvider).value?.hasPerm('app:note:edit') ?? false;
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final player = _PlayerArea(
+      video: _video,
+      error: _videoError,
+      item: _item,
+      markers: _markers,
+      onSeek: _seek,
+    );
+    final actions = _video == null
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final k in [
+                  MarkerKind.key,
+                  MarkerKind.question,
+                  MarkerKind.review,
+                ])
+                  ActionChip(
+                    avatar: Icon(k.icon, color: k.color, size: 18),
+                    label: Text(k.label),
+                    onPressed: () => _addMarker(k),
+                  ),
+                if (canNote)
+                  ActionChip(
+                    avatar: Icon(
+                      Icons.edit_note_rounded,
+                      color: Theme.of(context).colorScheme.primary,
+                      size: 18,
+                    ),
+                    label: const Text('记笔记'),
+                    onPressed: _quickNote,
+                  ),
+              ],
+            ),
+          );
+    final timeline = _Timeline(
+      markers: _markers,
+      notes: _notes,
+      onSeek: _video == null ? null : _seek,
+      onDeleteMarker: _deleteMarker,
+      onOpenNote: (n) async {
+        await context.push('/notes/${n.id}');
+        _reload();
+      },
+    );
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(_item.title, overflow: TextOverflow.ellipsis),
+            Text(
+              widget.initial.courseTitle,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.outline,
+              ),
+            ),
+          ],
+        ),
+      ),
+      floatingActionButton: canNote && _video == null
+          ? FloatingActionButton.extended(
+              onPressed: _quickNote,
+              icon: const Icon(Icons.edit_note_rounded),
+              label: const Text('记笔记'),
+            )
+          : null,
+      body: wide
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 3, child: ListView(children: [player, actions])),
+                const VerticalDivider(width: 1),
+                Expanded(flex: 2, child: timeline),
+              ],
+            )
+          : Column(
+              children: [
+                player,
+                actions,
+                const Divider(height: 1),
+                Expanded(child: timeline),
+              ],
+            ),
+    );
+  }
+}
+
+class _PlayerArea extends StatelessWidget {
+  const _PlayerArea({
+    required this.video,
+    required this.error,
+    required this.item,
+    required this.markers,
+    required this.onSeek,
+  });
+
+  final VideoPlayerController? video;
+  final String? error;
+  final CourseItem item;
+  final List<Marker> markers;
+  final void Function(int ms) onSeek;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = video;
+    if (c == null) {
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              item.kind == ItemKind.text
+                  ? (item.content.isEmpty ? '（没有备注）' : item.content)
+                  : '这个课时没有视频，可以在这里记笔记。',
+            ),
+          ),
+        ),
+      );
+    }
+    return Container(
+      color: Colors.black,
+      child: Column(
+        children: [
+          AspectRatio(
+            aspectRatio: 16 / 9,
+            child: ValueListenableBuilder(
+              valueListenable: c,
+              builder: (_, v, _) {
+                if (error != null) {
+                  return Center(
+                    child: Text(
+                      error!,
+                      style: const TextStyle(color: Colors.white70),
+                      textAlign: TextAlign.center,
+                    ),
+                  );
+                }
+                if (!v.isInitialized) {
+                  return const Center(
+                    child: CircularProgressIndicator(color: Colors.white),
+                  );
+                }
+                return GestureDetector(
+                  onTap: () => v.isPlaying ? c.pause() : c.play(),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Center(
+                        child: AspectRatio(
+                          aspectRatio: v.aspectRatio,
+                          child: VideoPlayer(c),
+                        ),
+                      ),
+                      if (!v.isPlaying)
+                        const CircleAvatar(
+                          radius: 28,
+                          backgroundColor: Colors.black45,
+                          child: Icon(
+                            Icons.play_arrow_rounded,
+                            color: Colors.white,
+                            size: 36,
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+          _Controls(video: c, markers: markers, onSeek: onSeek),
+        ],
+      ),
+    );
+  }
+}
+
+/// 进度条（带标记点）+ 播放 / 倍速
+class _Controls extends StatelessWidget {
+  const _Controls({
+    required this.video,
+    required this.markers,
+    required this.onSeek,
+  });
+
+  final VideoPlayerController video;
+  final List<Marker> markers;
+  final void Function(int ms) onSeek;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder(
+      valueListenable: video,
+      builder: (_, v, _) {
+        final known = hasKnownDuration(v);
+        final total = known ? v.duration.inMilliseconds : 0;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+          child: Row(
+            children: [
+              IconButton(
+                color: Colors.white,
+                icon: Icon(
+                  v.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                ),
+                onPressed: v.isInitialized
+                    ? () => v.isPlaying ? video.pause() : video.play()
+                    : null,
+              ),
+              Text(
+                known
+                    ? '${formatMs(v.position.inMilliseconds)} / ${formatMs(total)}'
+                    : formatMs(v.position.inMilliseconds),
+                style: const TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                // 时长未知（部分录屏软件导出的 WebM）：不显示进度条和标记点，等服务端转码后就正常了
+                child: !known
+                    ? const Text(
+                        '视频没有时长信息，暂不能拖动',
+                        style: TextStyle(color: Colors.white38, fontSize: 12),
+                      )
+                    : LayoutBuilder(
+                        builder: (_, box) {
+                          return SizedBox(
+                            height: 28,
+                            child: Stack(
+                              alignment: Alignment.centerLeft,
+                              children: [
+                                VideoProgressIndicator(
+                                  video,
+                                  allowScrubbing: true,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 11,
+                                  ),
+                                  colors: const VideoProgressColors(
+                                    playedColor: AppColors.sky,
+                                    bufferedColor: Colors.white30,
+                                    backgroundColor: Colors.white12,
+                                  ),
+                                ),
+                                if (total > 0)
+                                  for (final m in markers)
+                                    Positioned(
+                                      left:
+                                          (m.timeMs / total).clamp(0, 1) *
+                                              box.maxWidth -
+                                          5,
+                                      child: GestureDetector(
+                                        onTap: () => onSeek(m.timeMs),
+                                        child: Tooltip(
+                                          message:
+                                              '${m.kind.label} ${formatMs(m.timeMs)}${m.note.isEmpty ? '' : ' · ${m.note}'}',
+                                          child: Container(
+                                            width: 10,
+                                            height: 10,
+                                            decoration: BoxDecoration(
+                                              color: m.kind.color,
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: Colors.white,
+                                                width: 1.5,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+              ),
+              PopupMenuButton<double>(
+                tooltip: '倍速',
+                initialValue: v.playbackSpeed,
+                onSelected: video.setPlaybackSpeed,
+                itemBuilder: (_) => [
+                  for (final s in [0.75, 1.0, 1.25, 1.5, 2.0])
+                    PopupMenuItem(value: s, child: Text('${s}x')),
+                ],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Text(
+                    '${v.playbackSpeed}x',
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 标记和笔记按时间合并成一条时间线
+class _Timeline extends StatelessWidget {
+  const _Timeline({
+    required this.markers,
+    required this.notes,
+    required this.onSeek,
+    required this.onDeleteMarker,
+    required this.onOpenNote,
+  });
+
+  final List<Marker> markers;
+  final List<Note> notes;
+  final void Function(int ms)? onSeek;
+  final void Function(Marker) onDeleteMarker;
+  final void Function(Note) onOpenNote;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final entries = <(int, Object)>[
+      for (final m in markers) (m.timeMs, m),
+      for (final n in notes) (n.anchorMs ?? 1 << 40, n),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    if (entries.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Text(
+            '看到重点、疑问时点上面的按钮打个标记，\n或者「记笔记」，视频不会暂停。',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: scheme.outline),
+          ),
+        ),
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 100),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+          child: Text(
+            '标记与笔记 · ${markers.length} 个标记 · ${notes.length} 条笔记',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+        ),
+        for (final (_, e) in entries)
+          if (e is Marker)
+            ListTile(
+              dense: true,
+              leading: Icon(e.kind.icon, color: e.kind.color),
+              title: Text(
+                e.note.isEmpty ? e.kind.label : '${e.kind.label} · ${e.note}',
+              ),
+              subtitle: Text(formatMs(e.timeMs)),
+              onTap: onSeek == null ? null : () => onSeek!(e.timeMs),
+              trailing: IconButton(
+                icon: const Icon(Icons.close_rounded, size: 18),
+                tooltip: '删除标记',
+                onPressed: () => onDeleteMarker(e),
+              ),
+            )
+          else if (e is Note)
+            Card(
+              margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              child: ListTile(
+                leading: Icon(
+                  Icons.sticky_note_2_outlined,
+                  color: scheme.primary,
+                ),
+                title: Text(
+                  e.displayTitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: e.anchorMs == null
+                    ? null
+                    : Text(formatMs(e.anchorMs!)),
+                onTap: () => onOpenNote(e),
+                trailing: e.anchorMs == null || onSeek == null
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.play_circle_outline_rounded),
+                        tooltip: '跳到这里',
+                        onPressed: () => onSeek!(e.anchorMs!),
+                      ),
+              ),
+            ),
+      ],
+    );
+  }
+}
+
+/// 快速笔记弹层：常用短语一键插入，可以选择是否带上时间点
+class _QuickNoteSheet extends ConsumerStatefulWidget {
+  const _QuickNoteSheet({
+    required this.courseId,
+    required this.itemId,
+    required this.anchorMs,
+  });
+
+  final int courseId;
+  final int itemId;
+  final int? anchorMs;
+
+  @override
+  ConsumerState<_QuickNoteSheet> createState() => _QuickNoteSheetState();
+}
+
+class _QuickNoteSheetState extends ConsumerState<_QuickNoteSheet> {
+  static const phrases = ['考点', '没懂', '回看', '易错', '例题'];
+  final _ctl = TextEditingController();
+  late bool _withTime = widget.anchorMs != null;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _ctl.dispose();
+    super.dispose();
+  }
+
+  void _insert(String p) {
+    final t = _ctl.text;
+    _ctl.text = t.isEmpty ? '【$p】' : '$t【$p】';
+    _ctl.selection = TextSelection.collapsed(offset: _ctl.text.length);
+  }
+
+  Future<void> _save() async {
+    if (_ctl.text.trim().isEmpty) return;
+    setState(() => _saving = true);
+    try {
+      await ref
+          .read(notesApiProvider)
+          .create(
+            content: _ctl.text.trim(),
+            courseId: widget.courseId,
+            itemId: widget.itemId,
+            anchorMs: _withTime ? widget.anchorMs : null,
+          );
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        16,
+        0,
+        16,
+        16 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text('快速笔记', style: Theme.of(context).textTheme.titleMedium),
+              const Spacer(),
+              if (widget.anchorMs != null)
+                FilterChip(
+                  label: Text('时间点 ${formatMs(widget.anchorMs!)}'),
+                  selected: _withTime,
+                  onSelected: (v) => setState(() => _withTime = v),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final p in phrases)
+                ActionChip(
+                  label: Text(p),
+                  onPressed: () => _insert(p),
+                  visualDensity: VisualDensity.compact,
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _ctl,
+            autofocus: true,
+            minLines: 3,
+            maxLines: 8,
+            decoration: const InputDecoration(
+              hintText: '记下来，视频不会暂停（支持 Markdown）',
+            ),
+          ),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: _saving ? null : _save,
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+  }
+}
