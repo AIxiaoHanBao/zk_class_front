@@ -92,6 +92,7 @@ class _DocLessonState extends ConsumerState<DocLesson> {
   bool _jumpedToStart = false;
   double _pageWidth = 0;
   late final CoursesApi _api = ref.read(coursesApiProvider);
+  late final ApiClient _client = ref.read(apiClientProvider); // dispose 时 ref 已不可用，提前取好
 
   CourseItem get _item => widget.initial.item;
   String get _base => '/courses/${widget.courseId}/items/${_item.id}';
@@ -100,6 +101,7 @@ class _DocLessonState extends ConsumerState<DocLesson> {
   void initState() {
     super.initState();
     _done = _item.done;
+    _client; // 在 initState 里初始化
     _scroll.addListener(_onScroll);
     _load();
   }
@@ -184,7 +186,7 @@ class _DocLessonState extends ConsumerState<DocLesson> {
   /// 阅读进度：复用课时进度的 position_sec 字段记页码
   void _saveProgress() {
     if (_doc?.status != 'ready') return;
-    ref.read(apiClientProvider).post<Json>('$_base/progress', {
+    _client.post<Json>('$_base/progress', {
       'position_sec': _page,
     }).ignore();
   }

@@ -73,7 +73,8 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(50),
+          // 不用 Size.fromHeight（最小宽度无限）：放在列表行尾等位置会撑爆布局；需要占满一行的地方由父布局拉伸
+          minimumSize: const Size(64, 48),
           shape: shape,
           // 按钮的 textStyle 不继承主题字体，必须显式指定，否则 Web 会回退去 Google 下载中文字体
           textStyle: const TextStyle(

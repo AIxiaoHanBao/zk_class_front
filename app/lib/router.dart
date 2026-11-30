@@ -4,6 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import 'features/auth/login_page.dart';
 import 'features/auth/session.dart';
+import 'features/classes/assignment_page.dart';
+import 'features/classes/class_detail_page.dart';
+import 'features/classes/classes_page.dart';
 import 'features/common/placeholder_page.dart';
 import 'features/common/splash_page.dart';
 import 'features/courses/course_detail_page.dart';
@@ -25,11 +28,7 @@ final Map<String, WidgetBuilder> appPages = {
         icon: Icons.event_outlined,
         message: '课程表、AI 排课、番茄钟将在 M2 阶段实现',
       ),
-  '/classes': (_) => const PlaceholderPage(
-        title: '我的班级',
-        icon: Icons.groups_outlined,
-        message: '教师的班级与学生管理将在 M3 阶段实现',
-      ),
+  '/classes': (_) => const ClassesPage(),
   '/me': (_) => const MePage(),
 };
 
@@ -48,6 +47,21 @@ final Map<String, List<RouteBase>> appSubRoutes = {
             itemId: int.parse(s.pathParameters['itemId']!),
             startMs: int.tryParse(s.uri.queryParameters['t'] ?? ''),
             startPage: int.tryParse(s.uri.queryParameters['p'] ?? ''),
+          ),
+        ),
+      ],
+    ),
+  ],
+  '/classes': [
+    GoRoute(
+      path: ':id',
+      builder: (_, s) => ClassDetailPage(id: int.parse(s.pathParameters['id']!)),
+      routes: [
+        GoRoute(
+          path: 'assignments/:aid',
+          builder: (_, s) => AssignmentPage(
+            classId: int.parse(s.pathParameters['id']!),
+            assignmentId: int.parse(s.pathParameters['aid']!),
           ),
         ),
       ],

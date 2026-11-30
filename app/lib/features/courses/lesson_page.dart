@@ -183,6 +183,7 @@ class _LessonState extends ConsumerState<_Lesson> {
   CaptionMode _caption = CaptionMode.off;
   Timer? _subPoll;
   late final CoursesApi _api = ref.read(coursesApiProvider);
+  late final ApiClient _client = ref.read(apiClientProvider); // dispose 时 ref 已不可用，提前取好
 
   CourseItem get _item => widget.initial.item;
   String get _base => '/courses/${widget.courseId}/items/${_item.id}';
@@ -216,6 +217,7 @@ class _LessonState extends ConsumerState<_Lesson> {
               setState(() => _videoError = '视频加载失败，可能是格式不支持（建议 MP4 / H.264）');
             }
           });
+      _client; // 在 initState 里初始化
       c.addListener(_onTick);
       _loadSubtitles(autoSelect: true);
       _saveTimer = Timer.periodic(
@@ -255,7 +257,7 @@ class _LessonState extends ConsumerState<_Lesson> {
     final sec = v.position.inSeconds;
     if (sec == _lastSavedSec) return;
     _lastSavedSec = sec;
-    ref.read(apiClientProvider).post<Json>('$_base/progress', {
+    _client.post<Json>('$_base/progress', {
       'position_sec': sec,
     }).ignore();
   }
