@@ -23,6 +23,7 @@ dependencies:
   video_player: ^2.14.1
   flutter_markdown_plus: ^1.0.12
   web_socket_channel: ^3.0.3
+  flutter_timezone: ^5.1.1
 
 dev_dependencies:
   flutter_test:

@@ -7,7 +7,6 @@ import 'features/auth/session.dart';
 import 'features/classes/assignment_page.dart';
 import 'features/classes/class_detail_page.dart';
 import 'features/classes/classes_page.dart';
-import 'features/common/placeholder_page.dart';
 import 'features/kb/kb_pages.dart';
 import 'features/common/splash_page.dart';
 import 'features/courses/ai_reports.dart';
@@ -15,6 +14,9 @@ import 'features/courses/course_detail_page.dart';
 import 'features/courses/courses_page.dart';
 import 'features/courses/lesson_page.dart';
 import 'features/notes/note_editor_page.dart';
+import 'features/plan/plan_chat_page.dart';
+import 'features/plan/plan_page.dart';
+import 'features/plan/plan_settings_page.dart';
 import 'features/notes/notes_page.dart';
 import 'features/home/home_page.dart';
 import 'features/me/me_page.dart';
@@ -25,11 +27,7 @@ final Map<String, WidgetBuilder> appPages = {
   '/home': (_) => const HomePage(),
   '/courses': (_) => const CoursesPage(),
   '/notes': (_) => const NotesPage(),
-  '/plan': (_) => const PlaceholderPage(
-        title: '计划',
-        icon: Icons.event_outlined,
-        message: '课程表、AI 排课、番茄钟将在 M2 阶段实现',
-      ),
+  '/plan': (_) => const PlanPage(),
   '/classes': (_) => const ClassesPage(),
   '/kb': (_) => const KbListPage(),
   '/me': (_) => const MePage(),
@@ -85,6 +83,10 @@ final Map<String, List<RouteBase>> appSubRoutes = {
         initialTab: s.uri.queryParameters['tab'] == 'sources' ? 1 : 0,
       ),
     ),
+  ],
+  '/plan': [
+    GoRoute(path: 'chat', builder: (_, _) => const PlanChatPage()),
+    GoRoute(path: 'settings', builder: (_, _) => const PlanSettingsPage()),
   ],
   '/notes': [
     GoRoute(path: 'new', builder: (_, _) => const NoteEditorPage()),

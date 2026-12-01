@@ -7,6 +7,8 @@ import '../auth/session.dart';
 import '../courses/courses_api.dart';
 import '../courses/courses_page.dart';
 import '../courses/models.dart';
+import '../plan/plan_api.dart';
+import '../plan/plan_page.dart' show courseColor;
 
 class HomePage extends ConsumerWidget {
   const HomePage({super.key});
@@ -33,6 +35,7 @@ class HomePage extends ConsumerWidget {
         child: RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(myCoursesProvider);
+            ref.invalidate(todayPlanProvider);
             await ref.read(sessionProvider.notifier).reload();
           },
           child: ListView(
@@ -45,8 +48,10 @@ class HomePage extends ConsumerWidget {
               _Card(
                 icon: Icons.today_rounded,
                 title: '今日计划',
-                child: Text('还没有安排。加入课程后，可以让 AI 帮你排课。',
-                    style: TextStyle(color: theme.colorScheme.outline)),
+                trailing: me.hasPerm('app:plan:view')
+                    ? TextButton(onPressed: () => context.go('/plan'), child: const Text('全部'))
+                    : null,
+                child: const _TodayPlan(),
               ),
               const SizedBox(height: 12),
               _Card(
@@ -88,6 +93,68 @@ class HomePage extends ConsumerWidget {
               label: const Text('快速笔记'),
             )
           : null,
+    );
+  }
+}
+
+/// 今天的学习安排：还没过去的排前面，最多 4 段
+class _TodayPlan extends ConsumerWidget {
+  const _TodayPlan();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final outline = Theme.of(context).colorScheme.outline;
+    final me = ref.watch(sessionProvider).value;
+    if (!(me?.hasPerm('app:plan:view') ?? false)) {
+      return Text('没有使用计划的权限', style: TextStyle(color: outline));
+    }
+    final async = ref.watch(todayPlanProvider);
+    final d = async.value;
+    if (d == null) {
+      return async.hasError
+          ? Text('计划加载失败，下拉刷新重试', style: TextStyle(color: outline))
+          : const LinearProgressIndicator();
+    }
+    final slots = d.slots.where((s) => s.status != 'skipped').toList();
+    if (slots.isEmpty) {
+      return Text(
+        d.planned ? '今天没有安排，休息一下 🌿' : '还没有学习计划。去「计划」让 AI 按你的空闲时间排课。',
+        style: TextStyle(color: outline),
+      );
+    }
+    final left = slots.where((s) => s.status == 'planned' || s.status == 'missed').length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          left == 0 ? '今天的 ${slots.length} 段都完成了，真棒！' : '今天 ${slots.length} 段，还剩 $left 段',
+          style: TextStyle(color: outline, fontSize: 13),
+        ),
+        for (final s in slots.take(4))
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            leading: Container(
+              width: 4,
+              height: 32,
+              decoration: BoxDecoration(color: courseColor(s.courseId), borderRadius: BorderRadius.circular(2)),
+            ),
+            title: Text(
+              s.lessonTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                decoration: s.status == 'done' ? TextDecoration.lineThrough : null,
+                color: s.status == 'done' ? outline : null,
+              ),
+            ),
+            subtitle: Text('${hm(s.start)} - ${hm(s.end)} · ${s.courseTitle}', maxLines: 1, overflow: TextOverflow.ellipsis),
+            trailing: s.itemId != null && s.status != 'done'
+                ? const Icon(Icons.play_circle_outline_rounded)
+                : (s.status == 'done' ? const Icon(Icons.check_circle_rounded, color: Color(0xFF4CAF7A)) : null),
+            onTap: s.itemId == null ? null : () => context.push('/courses/${s.courseId}/items/${s.itemId}'),
+          ),
+      ],
     );
   }
 }

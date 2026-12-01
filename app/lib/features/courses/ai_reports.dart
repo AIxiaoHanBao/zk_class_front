@@ -56,15 +56,34 @@ Future<AiReport?> startWithConsent(
   Future<AiReport> Function() start,
 ) async {
   try {
-    return await start();
+    return await withAiConsent(
+      context,
+      ref,
+      start,
+      reason: 'AI 需要读取你在这门课里的标记、笔记和学习进度才能生成。',
+    );
   } on ApiException catch (e) {
     if (e.code == 4095) return null; // 已经在生成，接着轮询
+    rethrow;
+  }
+}
+
+/// 调用需要「允许 AI 分析」的接口；后端返回 4034 时问用户要不要打开，打开后重试一次。用户拒绝返回 null。
+Future<T?> withAiConsent<T>(
+  BuildContext context,
+  WidgetRef ref,
+  Future<T> Function() call, {
+  required String reason,
+}) async {
+  try {
+    return await call();
+  } on ApiException catch (e) {
     if (e.code != 4034 || !context.mounted) rethrow;
     final yes = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('允许 AI 分析？'),
-        content: const Text('AI 需要读取你在这门课里的标记、笔记和学习进度才能生成。可以随时在「我的」里关闭。'),
+        content: Text('$reason可以随时在「我的」里关闭。'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('允许并继续')),
@@ -73,7 +92,7 @@ Future<AiReport?> startWithConsent(
     );
     if (yes != true) return null;
     await ref.read(sessionProvider.notifier).updatePrivacy(allowAiAnalysis: true);
-    return await start();
+    return await call();
   }
 }
 
