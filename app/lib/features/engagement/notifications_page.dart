@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api_client.dart';
 import '../courses/courses_page.dart';
 import 'engagement_api.dart';
 
@@ -36,6 +37,10 @@ Future<void> openNotification(BuildContext context, WidgetRef ref, AppNotificati
       );
   try {
     await api.markRead([n.id]);
+    final pushId = n.payload['push_id'] as int?;
+    if (pushId != null) {
+      await ref.read(apiClientProvider).post<Object?>('/pushes/$pushId/open'); // 推送效果回流
+    }
   } catch (_) {}
   ref.invalidate(unreadProvider);
   if (context.mounted) await context.push(notificationRoute(n));
@@ -109,13 +114,16 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
                         final n = items[i];
                         final encourage = n.kind == 'encourage';
                         final member = n.kind == 'member';
+                        final push = n.kind == 'push';
                         return ListTile(
                           leading: CircleAvatar(
                             backgroundColor: (encourage ? cs.tertiary : cs.primary).withValues(
                               alpha: 0.15,
                             ),
                             child: Icon(
-                              member
+                              push
+                                  ? Icons.recommend_rounded
+                                  : member
                                   ? Icons.workspace_premium_rounded
                                   : encourage
                                   ? Icons.favorite_rounded

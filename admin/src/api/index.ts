@@ -1,5 +1,11 @@
 import { del, get, patch, post, put, putToStorage, request, type Page } from './http'
 import type {
+  CampaignRow,
+  Dashboard,
+  PushRow,
+  PushStats,
+  RecoConfig,
+  UserProfileData,
   MemberDetail,
   RedeemBatch,
   RedeemCodeRow,
@@ -126,4 +132,20 @@ export const userCourseApi = {
   fileUrl: (id: number, itemId: number) => get<{ url: string }>(`/system/user-courses/${id}/items/${itemId}/file`),
   remove: (id: number) => del(`/system/user-courses/${id}`),
   copyToSystem: (id: number) => post<CourseRow>(`/system/user-courses/${id}/copy-to-system`),
+}
+
+export const recoApi = {
+  dashboard: () => get<Dashboard>('/system/dashboard'),
+  profile: (userId: number) => get<UserProfileData>(`/system/users/${userId}/profile`),
+  config: () => get<{ config: RecoConfig; defaults: RecoConfig }>('/system/reco/config'),
+  saveConfig: (patch: object) => put<{ config: RecoConfig; defaults: RecoConfig }>('/system/reco/config', { patch }),
+  pushes: (params: object) => get<Page<PushRow>>('/system/pushes', params),
+  stats: (days = 30) => get<PushStats>('/system/pushes/stats', { days }),
+  withdraw: (id: number) => post<PushRow>(`/system/pushes/${id}/withdraw`),
+  approve: (id: number) => post<PushRow>(`/system/pushes/${id}/approve`),
+  reject: (id: number) => post<PushRow>(`/system/pushes/${id}/reject`),
+  runNow: () => post<Record<string, number>>('/system/pushes/run'),
+  preview: (filters: object) => post<{ count: number; known_tags: string[] }>('/system/push-campaigns/preview', filters),
+  createCampaign: (data: object) => post<{ id: number; target_count: number }>('/system/push-campaigns', data),
+  campaigns: (params: object) => get<Page<CampaignRow>>('/system/push-campaigns', params),
 }

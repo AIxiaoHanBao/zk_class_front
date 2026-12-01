@@ -9,6 +9,7 @@ import '../courses/courses_page.dart';
 import '../courses/models.dart';
 import '../engagement/engagement_api.dart';
 import '../engagement/notifications_page.dart';
+import '../engagement/reco_card.dart';
 import '../plan/plan_api.dart';
 import '../plan/plan_page.dart' show courseColor;
 
@@ -39,6 +40,7 @@ class HomePage extends ConsumerWidget {
             ref.invalidate(myCoursesProvider);
             ref.invalidate(todayPlanProvider);
             ref.invalidate(unreadProvider);
+            ref.invalidate(recommendationsProvider);
             await ref.read(sessionProvider.notifier).reload();
           },
           child: ListView(
@@ -91,6 +93,7 @@ class HomePage extends ConsumerWidget {
                 ]),
               ),
               const SizedBox(height: 12),
+              const RecommendationsCard(),
               const _Card(
                 icon: Icons.play_circle_outline_rounded,
                 iconColor: AppColors.mark,

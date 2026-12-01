@@ -4,6 +4,9 @@ import { onMounted, reactive, ref } from 'vue'
 import { postApi, roleApi, userApi } from '@/api'
 import type { PostRow, RoleRow, UserRow } from '@/api/types'
 import { useUserStore } from '@/stores/user'
+import ProfileDrawer from './ProfileDrawer.vue'
+
+const profileUser = ref<UserRow | null>(null)
 
 const rows = ref<UserRow[]>([])
 const total = ref(0)
@@ -94,7 +97,6 @@ async function toggleStatus(u: UserRow, v: string | number | boolean) {
 }
 
 const store = useUserStore()
-const ACTION_PERMS = ['system:user:update', 'system:user:resetPwd', 'system:user:delete']
 
 onMounted(async () => {
   load()
@@ -145,8 +147,9 @@ onMounted(async () => {
       <el-table-column label="最近登录" min-width="160">
         <template #default="{ row }">{{ row.last_login_at ? new Date(row.last_login_at).toLocaleString() : '—' }}</template>
       </el-table-column>
-      <el-table-column v-if="store.hasPerm(ACTION_PERMS)" label="操作" width="220" fixed="right">
+      <el-table-column label="操作" width="260" fixed="right">
         <template #default="{ row }">
+          <el-button link type="primary" @click="profileUser = row">画像</el-button>
           <el-button v-perm="'system:user:update'" link type="primary" @click="openEdit(row)">编辑</el-button>
           <el-button v-perm="'system:user:resetPwd'" link type="primary" @click="resetPwd(row)">重置密码</el-button>
           <el-button v-perm="'system:user:delete'" link type="danger" @click="remove(row)">删除</el-button>
@@ -205,6 +208,7 @@ onMounted(async () => {
         <el-button type="primary" @click="save">保存</el-button>
       </template>
     </el-dialog>
+    <ProfileDrawer :user-id="profileUser?.id ?? null" :username="profileUser?.username ?? ''" @close="profileUser = null" />
   </div>
 </template>
 

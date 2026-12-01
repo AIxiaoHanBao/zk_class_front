@@ -239,3 +239,91 @@ export interface MemberDetail {
   storage: { used_bytes: number; quota_bytes: number; over_quota: boolean }
   grace: { over_quota_since: string; purge_at: string; days_left: number } | null
 }
+
+export interface StrategyStats {
+  sent: number
+  opened: number
+  dismissed: number
+  converted: number
+  open_rate: number
+  convert_rate: number
+}
+
+export interface PushStats {
+  days: number
+  by_strategy: Record<string, StrategyStats>
+  pending: number
+}
+
+export interface Dashboard {
+  scope: string
+  users: number
+  dau: number
+  wau: number
+  trend: { date: string; minutes: number; active: number }[]
+  courses_joined: number
+  courses_finished: number
+  completion_rate: number
+  items_done: number
+  procrastination: Record<string, number>
+  popular: { course_id: number; title: string; joins: number; minutes: number }[]
+  weak: { item_id: number; item: string; course: string; users: number; questions: number }[]
+  push: PushStats | null
+}
+
+export interface PushRow {
+  id: number
+  user_id: number
+  username: string | null
+  kind: 'auto' | 'manual'
+  strategy: string
+  course_id: number | null
+  course: string | null
+  title: string
+  body: string
+  link: string
+  score: number
+  detail: Record<string, unknown>
+  status: 'pending' | 'sent' | 'withdrawn' | 'rejected' | 'blocked'
+  created_at: string
+  sent_at: string | null
+  opened_at: string | null
+  dismissed_at: string | null
+}
+
+export interface CampaignRow extends StrategyStats {
+  id: number
+  title: string
+  body: string
+  link: string
+  filters: { tags: string[]; min_weight: number; plan_level: number; active_days: number }
+  target_count: number
+  created_at: string
+}
+
+export interface RecoConfig {
+  weights: Record<string, number>
+  half_life_days: number
+  window_days: number
+  rank: { alpha: number; beta: number; gamma: number; min_score: number }
+  push: { daily_limit: number; weekly_limit: number; dedup_days: number; hours: [number, number] }
+  strategies: Record<string, { name: string; enabled: boolean; review: boolean }>
+}
+
+export interface UserProfileData {
+  user_id: number
+  allow_personalized_push: boolean
+  allow_ai_analysis: boolean
+  tags: Record<string, number>
+  weak: { course: string; item: string; questions: number; notes: string[] }[]
+  stats: {
+    minutes_7d: number
+    minutes_30d: number
+    active_days_30: number
+    procrastination: number | null
+    last_active: string | null
+    courses: number
+  }
+  computed_at: string
+  pushes: PushRow[]
+}
