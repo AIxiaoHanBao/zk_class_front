@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
+import '../offline/outbox.dart';
 
 class Note {
   Note({
@@ -17,7 +18,44 @@ class Note {
     this.itemKind,
     this.anchorMs,
     this.anchorPage,
+    this.pending = false,
   });
+
+  /// 离线时改的、还没同步到服务器（id 为负数 = 离线新建的）
+  final bool pending;
+
+  Json toJson() => {
+    'id': id,
+    'title': title,
+    'content_md': contentMd,
+    'version': version,
+    'source': source,
+    'updated_at': updatedAt.toUtc().toIso8601String(),
+    'course_id': courseId,
+    'course_title': courseTitle,
+    'item_id': itemId,
+    'item_title': itemTitle,
+    'item_kind': itemKind,
+    'anchor_ms': anchorMs,
+    'anchor_page': anchorPage,
+  };
+
+  Note copyWith({String? title, String? contentMd, bool? pending}) => Note(
+    id: id,
+    title: title ?? this.title,
+    contentMd: contentMd ?? this.contentMd,
+    version: version,
+    source: source,
+    updatedAt: DateTime.now(),
+    courseId: courseId,
+    courseTitle: courseTitle,
+    itemId: itemId,
+    itemTitle: itemTitle,
+    itemKind: itemKind,
+    anchorMs: anchorMs,
+    anchorPage: anchorPage,
+    pending: pending ?? this.pending,
+  );
 
   factory Note.fromJson(Json j) => Note(
         id: j['id'] as int,
@@ -33,6 +71,7 @@ class Note {
         itemKind: j['item_kind'] as String?,
         anchorMs: j['anchor_ms'] as int?,
         anchorPage: j['anchor_page'] as int?,
+        pending: j['_pending'] as bool? ?? false,
       );
 
   final int id;
@@ -113,22 +152,46 @@ class NotesQuery {
 }
 
 final notesProvider = FutureProvider.autoDispose.family<List<Note>, NotesQuery>((ref, q) async {
-  final page = await ref.watch(apiClientProvider).get<Json>('/notes', query: {
-    'size': 100,
-    if (q.inbox) 'inbox': true,
-    'course_id': ?q.courseId,
-    if (q.keyword.isNotEmpty) 'keyword': q.keyword,
-  });
-  return (page['items'] as List).map((e) => Note.fromJson(e as Json)).toList();
+  ref.watch(outboxProvider); // 离线改了笔记：列表马上跟着变
+  final outbox = ref.read(outboxProvider.notifier);
+  List<Note> server;
+  try {
+    final page = await ref.watch(apiClientProvider).get<Json>('/notes', query: {
+      'size': 100,
+      if (q.inbox) 'inbox': true,
+      'course_id': ?q.courseId,
+      if (q.keyword.isNotEmpty) 'keyword': q.keyword,
+    });
+    server = (page['items'] as List).map((e) => Note.fromJson(e as Json)).toList();
+  } on ApiException catch (e) {
+    if (!e.offline) rethrow;
+    server = []; // 离线又没缓存：至少显示离线新建的
+  }
+  // 离线新建 / 修改 / 删除的盖在上面（搜索时不加离线新建的）
+  final all = outbox.overlay(server, courseId: q.courseId);
+  return q.keyword.isEmpty ? all : all.where((n) => n.id > 0).toList();
 });
 
 final noteProvider = FutureProvider.autoDispose.family<Note, int>((ref, id) async {
-  return Note.fromJson(await ref.watch(apiClientProvider).get<Json>('/notes/$id'));
+  ref.watch(outboxProvider);
+  final pending = ref.read(outboxProvider.notifier).pendingNote(id);
+  if (id < 0) {
+    if (pending == null) throw ApiException('这篇离线笔记已经同步或删除了');
+    return pending;
+  }
+  try {
+    final server = Note.fromJson(await ref.watch(apiClientProvider).get<Json>('/notes/$id'));
+    return pending ?? server;
+  } on ApiException catch (e) {
+    if (e.offline && pending != null) return pending;
+    rethrow;
+  }
 });
 
 class NotesApi {
-  NotesApi(this._api);
+  NotesApi(this._api, this._outbox);
   final ApiClient _api;
+  final Outbox _outbox;
 
   Future<Note> create({
     String title = '',
@@ -137,18 +200,26 @@ class NotesApi {
     int? itemId,
     int? anchorMs,
     int? anchorPage,
-  }) async =>
-      Note.fromJson(await _api.post<Json>('/notes', {
-        'title': title,
-        'content_md': content,
-        'course_id': ?courseId,
-        'item_id': ?itemId,
-        'anchor_ms': ?anchorMs,
-        'anchor_page': ?anchorPage,
-      }));
+  }) async {
+    final payload = <String, dynamic>{
+      'title': title,
+      'content_md': content,
+      'course_id': ?courseId,
+      'item_id': ?itemId,
+      'anchor_ms': ?anchorMs,
+      'anchor_page': ?anchorPage,
+    };
+    try {
+      return Note.fromJson(await _api.post<Json>('/notes', payload));
+    } on ApiException catch (e) {
+      if (!e.offline) rethrow;
+      return _outbox.createNote(payload); // 离线：先存在本地，联网后自动同步
+    }
+  }
 
   /// 保存；版本不一致时抛 [NoteConflict]
   Future<Note> save(Note n, {String? title, String? content}) async {
+    if (n.id < 0 || n.pending) return _outbox.updateNote(n, title: title, content: content); // 还没同步的，接着改本地
     try {
       return Note.fromJson(await _api.patch<Json>('/notes/${n.id}', {
         'version': n.version,
@@ -157,11 +228,22 @@ class NotesApi {
       }));
     } on ApiException catch (e) {
       if (e.code == 4091 && e.data is Json) throw NoteConflict(Note.fromJson(e.data! as Json));
+      if (e.offline) return _outbox.updateNote(n, title: title, content: content);
       rethrow;
     }
   }
 
-  Future<void> delete(int id) => _api.delete<void>('/notes/$id');
+  Future<void> delete(int id) async {
+    if (id < 0) return _outbox.deleteNote(id);
+    try {
+      await _api.delete<void>('/notes/$id');
+    } on ApiException catch (e) {
+      if (!e.offline) rethrow;
+      await _outbox.deleteNote(id);
+    }
+  }
 }
 
-final notesApiProvider = Provider<NotesApi>((ref) => NotesApi(ref.watch(apiClientProvider)));
+final notesApiProvider = Provider<NotesApi>(
+  (ref) => NotesApi(ref.watch(apiClientProvider), ref.read(outboxProvider.notifier)),
+);

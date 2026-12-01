@@ -10,6 +10,9 @@ import '../../core/api_client.dart';
 import '../engagement/engagement_api.dart';
 import '../engagement/seek_tracker.dart';
 import '../notes/note_images.dart';
+import '../offline/download_button.dart';
+import '../offline/downloads.dart';
+import '../offline/outbox.dart';
 import '../review/cards_button.dart';
 import '../notes/rich_editor.dart';
 import 'ai_reports.dart';
@@ -218,8 +221,12 @@ class _LessonState extends ConsumerState<_Lesson> {
     super.initState();
     _study.start(); // 学习时长统计、拖延检测
     final url = widget.initial.fileUrl;
-    if (_item.kind == ItemKind.video && url != null) {
-      final c = VideoPlayerController.networkUrl(Uri.parse(url));
+    // 下载过的视频直接放本地文件（没网也能看）
+    final local = ref.read(downloadsProvider).done[_item.id];
+    if (_item.kind == ItemKind.video && (url != null || local != null)) {
+      final c = local != null
+          ? localVideo(local.path)
+          : VideoPlayerController.networkUrl(Uri.parse(url!));
       _video = c;
       c
           .initialize()
@@ -400,10 +407,37 @@ class _LessonState extends ConsumerState<_Lesson> {
   Future<void> _addMarker(MarkerKind kind) async {
     final at = _nowMs;
     try {
-      await ref.read(apiClientProvider).post<Json>('$_base/markers', {
-        'time_ms': at,
-        'kind': kind.code,
-      });
+      try {
+        await ref.read(apiClientProvider).post<Json>('$_base/markers', {
+          'time_ms': at,
+          'kind': kind.code,
+        });
+      } on ApiException catch (e) {
+        if (!e.offline) rethrow;
+        // 离线：先记下，联网后同步；时间线上先显示出来
+        await ref.read(outboxProvider.notifier).raw(
+          'POST',
+          '$_base/markers',
+          {'time_ms': at, 'kind': kind.code},
+          label: '标记「${kind.label}」',
+        );
+        if (mounted) {
+          setState(() {
+            _markers = [
+              ..._markers,
+              Marker(id: -at, timeMs: at, kind: kind, label: '', note: ''),
+            ]..sort((a, b) => a.timeMs.compareTo(b.timeMs));
+          });
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text('离线中：已在 ${formatMs(at)} 记下「${kind.label}」，联网后自动同步'),
+              ),
+            );
+        }
+        return;
+      }
       await _reload();
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -611,6 +645,13 @@ class _LessonState extends ConsumerState<_Lesson> {
           ],
         ),
         actions: [
+          if (_item.kind == ItemKind.video && downloadsSupported)
+            DownloadButton(
+              courseId: widget.courseId,
+              itemId: _item.id,
+              title: _item.title,
+              courseTitle: widget.initial.courseTitle,
+            ),
           if (_item.kind == ItemKind.video || _item.kind == ItemKind.text) ...[
             CardsButton(
               courseId: widget.courseId,

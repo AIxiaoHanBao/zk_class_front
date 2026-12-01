@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
+import '../offline/outbox.dart';
 import 'models.dart';
 
 /// 我的课程（自建 + 已加入）
@@ -50,8 +51,9 @@ ItemKind? kindOfMime(String mime) {
 }
 
 class CoursesApi {
-  CoursesApi(this._api);
+  CoursesApi(this._api, [this._outbox]);
   final ApiClient _api;
+  final Outbox? _outbox;
 
   Future<Course> create({required String title, String description = '', List<String> tags = const [], DateTime? deadline}) async =>
       Course.fromJson(await _api.post<Json>('/courses', {
@@ -96,8 +98,16 @@ class CoursesApi {
 
   Future<void> deleteItem(int courseId, int itemId) => _api.delete<void>('/courses/$courseId/items/$itemId');
 
-  Future<void> setDone(int courseId, int itemId, bool done) =>
-      _api.post<Json>('/courses/$courseId/items/$itemId/progress', {'done': done});
+  /// 标记学完 / 没学完；离线时先记下，联网后同步
+  Future<void> setDone(int courseId, int itemId, bool done) async {
+    final path = '/courses/$courseId/items/$itemId/progress';
+    try {
+      await _api.post<Json>(path, {'done': done});
+    } on ApiException catch (e) {
+      if (!e.offline || _outbox == null) rethrow;
+      await _outbox.raw('POST', path, {'done': done}, label: done ? '标记学完' : '取消学完');
+    }
+  }
 
   Future<String> fileUrl(int courseId, int itemId) async =>
       (await _api.get<Json>('/courses/$courseId/items/$itemId/file'))['url'] as String;
@@ -123,4 +133,6 @@ class CoursesApi {
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 }
 
-final coursesApiProvider = Provider<CoursesApi>((ref) => CoursesApi(ref.watch(apiClientProvider)));
+final coursesApiProvider = Provider<CoursesApi>(
+  (ref) => CoursesApi(ref.watch(apiClientProvider), ref.read(outboxProvider.notifier)),
+);

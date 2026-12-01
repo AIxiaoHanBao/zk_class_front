@@ -122,6 +122,13 @@ class _NoteCard extends StatelessWidget {
                 const SizedBox(width: 4),
               ],
               Expanded(child: Text(note.displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall)),
+              // 离线时改的、还没同步到服务器
+              if (note.pending) ...[
+                Icon(Icons.cloud_upload_outlined, size: 14, color: scheme.tertiary),
+                const SizedBox(width: 2),
+                Text('待同步', style: theme.textTheme.bodySmall?.copyWith(color: scheme.tertiary)),
+                const SizedBox(width: 8),
+              ],
               Text('${u.month}-${u.day} ${u.hour.toString().padLeft(2, '0')}:${u.minute.toString().padLeft(2, '0')}',
                   style: theme.textTheme.bodySmall?.copyWith(color: scheme.outline)),
             ]),

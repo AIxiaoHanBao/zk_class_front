@@ -6,6 +6,8 @@ import '../../core/brand.dart';
 import '../../core/icons.dart';
 import '../../router.dart';
 import '../auth/agreement.dart';
+import '../offline/offline_bar.dart';
+import '../offline/outbox.dart';
 import '../auth/session.dart';
 import '../engagement/engagement_api.dart';
 
@@ -33,6 +35,9 @@ class AppShell extends ConsumerWidget {
     final menus = (me?.menus ?? const <AppMenu>[])
         .where((m) => appPages.containsKey(m.path))
         .toList();
+    ref.watch(outboxSyncProvider); // 离线修改自动同步
+    // 离线 / 有没同步的修改时，页面顶部显示提示条
+    final child = Column(children: [const OfflineBar(), Expanded(child: this.child)]);
     if (menus.length < 2) return Scaffold(body: child);
 
     final index = menus

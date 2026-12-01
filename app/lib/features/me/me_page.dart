@@ -74,6 +74,13 @@ class MePage extends ConsumerWidget {
           const SizedBox(height: 16),
           _Section('账号', [
             ListTile(
+              leading: const Icon(Icons.cloud_download_outlined),
+              title: const Text('离线与下载'),
+              subtitle: const Text('没网时也能看打开过的内容，离线修改联网后同步'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => context.push('/me/offline'),
+            ),
+            ListTile(
               leading: const Icon(Icons.workspace_premium_outlined),
               title: const Text('会员中心'),
               subtitle: const Text('兑换会员、存储用量、权益对比'),

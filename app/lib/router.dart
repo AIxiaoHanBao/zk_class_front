@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'features/auth/agreement.dart';
+import 'features/offline/offline_page.dart';
 import 'features/review/cards_page.dart';
 import 'features/review/review_page.dart';
 import 'features/auth/login_page.dart';
@@ -109,6 +110,7 @@ final Map<String, List<RouteBase>> appSubRoutes = {
   '/me': [
     GoRoute(path: 'member', builder: (_, _) => const MemberPage()),
     GoRoute(path: 'storage', builder: (_, _) => const StoragePage()),
+    GoRoute(path: 'offline', builder: (_, _) => const OfflinePage()),
   ],
   '/plan': [
     // 专注 / 番茄钟：?minutes=&course=&item=&slot=&title=（从提醒「只学 10 分钟」进来时带上）

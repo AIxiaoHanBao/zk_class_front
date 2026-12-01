@@ -4,11 +4,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
+import '../../core/offline_store.dart';
 
 /// 学习事件上报（§2.8）：先进队列，攒一下再批量发；发不出去（离线）就留着下次一起发。
 class EventReporter {
-  EventReporter(this._c);
+  EventReporter(this._c, [this._store]) {
+    // 上次没发出去（离线时关了 App）的事件接着发
+    _store?.getJson('events').then((v) {
+      if (v is List && v.isNotEmpty) {
+        _queue.insertAll(0, [for (final e in v) Json.from(e as Map)]);
+        _store.setJson('events', null);
+        flush();
+      }
+    });
+  }
   final ApiClient _c;
+  final OfflineStore? _store;
   final List<Json> _queue = [];
   bool _flushing = false;
   Timer? _timer;
@@ -51,7 +62,8 @@ class EventReporter {
       await _c.post<Json>('/events', {'events': batch});
       _queue.removeRange(0, batch.length);
     } catch (_) {
-      // 离线或出错：留在队列里，下次再发
+      // 离线或出错：留在队列里，下次再发；也存一份到本地，App 关掉了下次启动再发
+      _store?.setJson('events', _queue).ignore();
     } finally {
       _flushing = false;
     }
@@ -59,7 +71,7 @@ class EventReporter {
 }
 
 final eventReporterProvider = Provider<EventReporter>(
-  (ref) => EventReporter(ref.watch(apiClientProvider)),
+  (ref) => EventReporter(ref.watch(apiClientProvider), ref.read(offlineStoreProvider)),
 );
 
 /// 一次学习会话：进入学习页 / 开始专注时 start，离开时 end。

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
+import '../offline/downloads.dart';
 
 /// 后台配置的 App 入口（菜单管理 → App 用户端入口）
 class AppMenu {
@@ -191,6 +192,8 @@ class SessionNotifier extends AsyncNotifier<Me?> {
 
   Future<void> logout() async {
     await ref.read(tokenStorageProvider).clear();
+    await ref.read(offlineStoreProvider).clearAll(); // 换账号登录不能看到上一个人的离线数据
+    await ref.read(downloadsProvider.notifier).removeAll();
     state = const AsyncData(null);
   }
 }
