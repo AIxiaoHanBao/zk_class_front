@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../review/today_card.dart';
 import '../me/schools.dart';
 import '../../core/theme.dart';
 import '../auth/session.dart';
@@ -103,6 +104,7 @@ class HomePage extends ConsumerWidget {
                 ]),
               ),
               const SizedBox(height: 12),
+              const TodayReviewCard(),
               const RecommendationsCard(),
               const _Card(
                 icon: Icons.play_circle_outline_rounded,

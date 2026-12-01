@@ -116,13 +116,16 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
                         final member = n.kind == 'member';
                         final push = n.kind == 'push';
                         final cls = n.kind == 'class';
+                        final review = n.kind == 'review';
                         return ListTile(
                           leading: CircleAvatar(
                             backgroundColor: (encourage ? cs.tertiary : cs.primary).withValues(
                               alpha: 0.15,
                             ),
                             child: Icon(
-                              cls
+                              review
+                                  ? Icons.style_rounded
+                                  : cls
                                   ? Icons.groups_rounded
                                   : push
                                   ? Icons.recommend_rounded

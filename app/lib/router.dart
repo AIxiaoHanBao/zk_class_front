@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'features/auth/agreement.dart';
+import 'features/review/cards_page.dart';
+import 'features/review/review_page.dart';
 import 'features/auth/login_page.dart';
 import 'features/auth/session.dart';
 import 'features/classes/assignment_page.dart';
@@ -91,6 +93,18 @@ final Map<String, List<RouteBase>> appSubRoutes = {
   ],
   '/home': [
     GoRoute(path: 'notifications', builder: (_, _) => const NotificationsPage()),
+    // 今日复习；?course= 只复习一门课
+    GoRoute(
+      path: 'review',
+      builder: (_, s) => ReviewPage(courseId: int.tryParse(s.uri.queryParameters['course'] ?? '')),
+    ),
+    GoRoute(
+      path: 'cards',
+      builder: (_, s) => CardsPage(
+        courseId: int.tryParse(s.uri.queryParameters['course'] ?? ''),
+        itemId: int.tryParse(s.uri.queryParameters['item'] ?? ''),
+      ),
+    ),
   ],
   '/me': [
     GoRoute(path: 'member', builder: (_, _) => const MemberPage()),

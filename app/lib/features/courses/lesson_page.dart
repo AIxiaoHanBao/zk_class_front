@@ -9,6 +9,7 @@ import 'package:video_player/video_player.dart';
 import '../../core/api_client.dart';
 import '../engagement/engagement_api.dart';
 import '../engagement/seek_tracker.dart';
+import '../review/cards_button.dart';
 import '../notes/rich_editor.dart';
 import 'ai_reports.dart';
 import '../../core/theme.dart';
@@ -576,8 +577,14 @@ class _LessonState extends ConsumerState<_Lesson> {
           ],
         ),
         actions: [
-          if (_item.kind == ItemKind.video || _item.kind == ItemKind.text)
+          if (_item.kind == ItemKind.video || _item.kind == ItemKind.text) ...[
+            CardsButton(
+              courseId: widget.courseId,
+              itemId: _item.id,
+              nowMs: _video == null ? null : () => _nowMs,
+            ),
             AiNoteButton(courseId: widget.courseId, itemId: _item.id),
+          ],
         ],
       ),
       floatingActionButton: canNote && _video == null

@@ -170,7 +170,7 @@ class AiNoteButton extends ConsumerWidget {
       final done = await showDialog<AiReport?>(
         context: context,
         barrierDismissible: false,
-        builder: (_) => _ProgressDialog(poll: () => api.lessonNote(courseId, itemId)),
+        builder: (_) => ProgressDialog(poll: () => api.lessonNote(courseId, itemId)),
       );
       if (!context.mounted || done == null) return;
       if (done.ready && done.noteId != null) {
@@ -184,15 +184,18 @@ class AiNoteButton extends ConsumerWidget {
   }
 }
 
-class _ProgressDialog extends StatefulWidget {
-  const _ProgressDialog({required this.poll});
+class ProgressDialog extends StatefulWidget {
+  const ProgressDialog({super.key, required this.poll, this.hint});
   final Future<AiReport?> Function() poll;
 
+  /// 关掉后去哪里看结果
+  final String? hint;
+
   @override
-  State<_ProgressDialog> createState() => _ProgressDialogState();
+  State<ProgressDialog> createState() => ProgressDialogState();
 }
 
-class _ProgressDialogState extends State<_ProgressDialog> {
+class ProgressDialogState extends State<ProgressDialog> {
   bool _alive = true;
   final _sw = Stopwatch()..start();
   Timer? _tick;
@@ -226,7 +229,12 @@ class _ProgressDialogState extends State<_ProgressDialog> {
       children: [
         const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3)),
         const SizedBox(width: 16),
-        Expanded(child: Text('已用 ${_sw.elapsed.inSeconds} 秒。长视频可能要几分钟，可以先关掉，生成好后再点「AI 笔记」查看。')),
+        Expanded(
+          child: Text(
+            '已用 ${_sw.elapsed.inSeconds} 秒。长视频可能要几分钟，可以先关掉，'
+            '${widget.hint ?? '生成好后再点「AI 笔记」查看。'}',
+          ),
+        ),
       ],
     ),
     actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('后台生成'))],
