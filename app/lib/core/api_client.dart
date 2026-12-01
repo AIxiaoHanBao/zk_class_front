@@ -35,6 +35,9 @@ class ApiClient {
       onRequest: (options, handler) async {
         final token = await _tokens.access;
         if (token != null) options.headers['Authorization'] = 'Bearer $token';
+        // 当前学校（0 = 个人 / 平台）；X-Client 让后端记住 App 里最近用的学校（提醒、推荐按它取学校配置）
+        options.headers['X-Tenant'] = '${await _tokens.tenant ?? 0}';
+        options.headers['X-Client'] = 'app';
         handler.next(options);
       },
       onError: (err, handler) async {

@@ -65,7 +65,21 @@ const procrastOption = computed(() => {
       <h2>你好，{{ store.displayName }}</h2>
       <p>
         角色：{{ me.roles.join('、') || '无' }}
-        <template v-if="d">　数据范围：{{ d.scope === 'all' ? '全部用户' : d.scope === 'class' ? '我的班级学生' : '仅自己' }}</template>
+        <template v-if="d">
+          　数据范围：{{
+            me.tenant.current
+              ? d.scope === 'class'
+                ? `${me.tenant.current.name} · 我的班级学生`
+                : d.scope === 'self'
+                  ? '仅自己'
+                  : `${me.tenant.current.name}全校`
+              : d.scope === 'all'
+                ? '全平台用户'
+                : d.scope === 'class'
+                  ? '我的班级学生'
+                  : '仅自己'
+          }}
+        </template>
       </p>
     </div>
 

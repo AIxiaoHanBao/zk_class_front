@@ -28,7 +28,43 @@ export interface MeInfo {
   data_scope: string
   menus: MenuNode[]
   membership: { plan: string; name: string; storage_quota_bytes: number; max_file_bytes: number }
-  ai_quota: { period: string; granted: number; bonus: number; used: number; remaining: number }
+  ai_quota: { period: string; granted: number; bonus: number; used: number; remaining: number; source?: string }
+  tenant: { current: TenantBrief | null; mine: TenantBrief[] }
+}
+
+export interface TenantBrief {
+  id: number
+  code: string
+  name: string
+}
+
+export interface TenantRow extends TenantBrief {
+  status: number
+  contact: string
+  phone: string
+  remark: string
+  expires_at: string | null
+  max_members: number | null
+  join_code: string
+  join_open: boolean
+  ai_pool_enabled: boolean
+  ai_pool_total: number
+  ai_pool_used: number
+  members: number
+  classes?: number
+  courses?: number
+  usable: boolean
+  created_at: string
+}
+
+export interface SchoolPool {
+  school: string
+  enabled: boolean
+  total: number
+  used: number
+  remaining: number
+  by_user: { username: string; nickname: string; points: number; calls: number }[]
+  by_action: { action: string; points: number; calls: number }[]
 }
 
 export interface Brief {
@@ -49,6 +85,10 @@ export interface UserRow {
   last_login_at: string | null
   roles: Brief[]
   posts: Brief[]
+  // 在学校里：本校身份
+  member_status?: string
+  remark?: string
+  joined_at?: string
 }
 
 export interface RoleRow {
@@ -424,7 +464,7 @@ export interface CalendarOverride {
 }
 
 export interface CalendarDay extends CalendarOverride {
-  source: 'law' | 'custom'
+  source: 'law' | 'custom' | 'school'
 }
 
 export interface ClassReport {

@@ -7,6 +7,7 @@ import type { RecoConfig } from '@/api/types'
 const cfg = ref<RecoConfig | null>(null)
 const defaults = ref<RecoConfig | null>(null)
 const saving = ref(false)
+const isSchool = ref(false)
 
 const WEIGHTS: [string, string][] = [
   ['done', '完成课时'],
@@ -24,6 +25,7 @@ async function load() {
   const r = await recoApi.config()
   cfg.value = JSON.parse(JSON.stringify(r.config))
   defaults.value = r.defaults
+  isSchool.value = !!r.tenant
 }
 
 async function save() {
@@ -48,6 +50,13 @@ onMounted(load)
 
 <template>
   <div v-if="cfg" class="wrap">
+    <el-alert
+      v-if="isSchool"
+      type="info"
+      show-icon
+      :closable="false"
+      title="正在编辑本校的推荐与推送配置：没改的项沿用平台，「恢复默认」= 恢复成平台的配置"
+    />
     <div class="kc-card">
       <h3>行为权重</h3>
       <p class="hint">兴趣权重 W(用户, 标签) = Σ 行为权重 × 量 × e^(−ln2 · 天数 / 半衰期)，行为带上课程的标签和分类。负数表示减分。</p>

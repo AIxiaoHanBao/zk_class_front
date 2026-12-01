@@ -22,7 +22,14 @@ class AppMenu {
 }
 
 class AiQuota {
-  AiQuota({required this.period, required this.granted, required this.bonus, required this.used, required this.remaining});
+  AiQuota({
+    required this.period,
+    required this.granted,
+    required this.bonus,
+    required this.used,
+    required this.remaining,
+    this.school,
+  });
 
   factory AiQuota.fromJson(Map<String, dynamic> j) => AiQuota(
         period: j['period'] as String,
@@ -30,6 +37,7 @@ class AiQuota {
         bonus: j['bonus'] as int,
         used: j['used'] as int,
         remaining: j['remaining'] as int,
+        school: j['source'] == 'school' ? j['school'] as String? : null,
       );
 
   final String period;
@@ -37,6 +45,18 @@ class AiQuota {
   final int bonus;
   final int used;
   final int remaining;
+  final String? school; // 在开了点数池的学校里：扣的是学校的点数
+}
+
+class TenantBrief {
+  TenantBrief({required this.id, required this.code, required this.name});
+
+  factory TenantBrief.fromJson(Map<String, dynamic> j) =>
+      TenantBrief(id: j['id'] as int, code: j['code'] as String, name: j['name'] as String);
+
+  final int id;
+  final String code;
+  final String name;
 }
 
 class Me {
@@ -54,6 +74,8 @@ class Me {
     required this.allowPersonalizedPush,
     required this.agreementVersion,
     required this.agreementAgreed,
+    required this.tenant,
+    required this.tenants,
   });
 
   factory Me.fromJson(Map<String, dynamic> j) {
@@ -73,6 +95,14 @@ class Me {
       allowPersonalizedPush: user['allow_personalized_push'] as bool? ?? false,
       agreementVersion: (j['agreement'] as Map<String, dynamic>?)?['version'] as String? ?? '',
       agreementAgreed: (j['agreement'] as Map<String, dynamic>?)?['agreed'] as bool? ?? true,
+      tenant: switch ((j['tenant'] as Map<String, dynamic>?)?['current']) {
+        final Map<String, dynamic> t => TenantBrief.fromJson(t),
+        _ => null,
+      },
+      tenants: [
+        for (final t in ((j['tenant'] as Map<String, dynamic>?)?['mine'] as List? ?? const []))
+          TenantBrief.fromJson(t as Map<String, dynamic>),
+      ],
     );
   }
 
@@ -89,6 +119,8 @@ class Me {
   final bool allowPersonalizedPush;
   final String agreementVersion;
   final bool agreementAgreed; // 没同意过当前版本的用户协议：打开 App 时请用户确认
+  final TenantBrief? tenant; // 当前学校（空 = 个人空间）
+  final List<TenantBrief> tenants; // 我加入的学校
 
   String get displayName => nickname.isNotEmpty ? nickname : username;
 

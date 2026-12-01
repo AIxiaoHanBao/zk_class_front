@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { ElMessageBox } from 'element-plus'
 import logoMark from '@/assets/logo-mark.png'
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { authApi } from '@/api'
+import { authApi, tenantApi } from '@/api'
+import type { TenantBrief } from '@/api/types'
 import { resetRouter } from '@/router'
 import { useUserStore } from '@/stores/user'
+import { tenantStore } from '@/utils/tenant'
 import { tokenStore } from '@/utils/token'
 import SideMenuItem from './SideMenuItem.vue'
 
@@ -17,6 +19,25 @@ const collapsed = ref(window.matchMedia('(max-width: 768px)').matches)
 const dark = ref(document.documentElement.classList.contains('dark'))
 
 const active = computed(() => route.path)
+
+// ---- 当前学校 ----
+// 平台管理员可以进任何学校，也可以回到「平台」；学校管理员只能在自己所在的学校之间切换
+const isPlatform = computed(() => store.hasPerm('system:tenant:list'))
+const schools = ref<TenantBrief[]>([])
+const current = computed(() => store.me?.tenant.current?.id ?? 0)
+onMounted(async () => {
+  schools.value = store.me?.tenant.mine ?? []
+  if (isPlatform.value) {
+    const r = await tenantApi.list({ page: 1, size: 100 })
+    const mine = new Set(schools.value.map((s) => s.id))
+    schools.value = [...schools.value, ...r.items.filter((t) => !mine.has(t.id))]
+  }
+})
+function switchTenant(id: number) {
+  if (id === current.value) return
+  tenantStore.set(id || null)
+  location.href = '/' // 整页刷新：菜单、权限、数据都按新学校重新加载
+}
 const roleNames = computed(() => store.me?.roles.join('、') ?? '')
 
 function toggleDark() {
@@ -61,6 +82,18 @@ async function onCommand(cmd: string) {
         </el-button>
         <span class="crumb">{{ route.meta.title }}</span>
         <div class="spacer" />
+        <el-select
+          v-if="schools.length || isPlatform"
+          :model-value="current"
+          filterable
+          class="tenant"
+          :class="{ school: current }"
+          @change="switchTenant"
+        >
+          <template #prefix><el-icon><OfficeBuilding /></el-icon></template>
+          <el-option v-if="isPlatform" :value="0" label="平台（全部学校）" />
+          <el-option v-for="s in schools" :key="s.id" :value="s.id" :label="s.name" />
+        </el-select>
         <el-button text circle :title="dark ? '浅色' : '深色'" @click="toggleDark">
           <el-icon><component :is="dark ? 'Sunny' : 'Moon'" /></el-icon>
         </el-button>
@@ -126,6 +159,17 @@ html.dark .title {
   gap: 8px;
   background: var(--kc-surface);
   border-bottom: 1px solid var(--kc-border);
+}
+.tenant {
+  width: 200px;
+}
+.tenant.school :deep(.el-select__wrapper) {
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
+}
+@media (max-width: 768px) {
+  .tenant {
+    width: 140px;
+  }
 }
 .crumb {
   font-weight: 500;

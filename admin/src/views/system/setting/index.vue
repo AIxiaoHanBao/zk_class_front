@@ -7,6 +7,16 @@ import type { AgreementSetting, CalendarDay, CalendarOverride, ReminderTemplates
 import { useUserStore } from '@/stores/user'
 
 const store = useUserStore()
+// 学校里：这里改的是本校的设置，没改的项沿用平台
+const school = computed(() => store.me?.tenant.current?.name ?? '')
+async function resetToPlatform(key: string, label: string) {
+  await ElMessageBox.confirm(`删掉${school.value}自己的「${label}」，恢复成跟平台一致？`, '恢复平台设置')
+  await settingApi.reset(key)
+  ElMessage.success('已恢复成平台设置')
+  if (key === 'reminders') loadTpl()
+  else if (key === 'agreement') loadAgreement()
+  else loadCal()
+}
 const canEdit = computed(() => store.hasPerm('system:setting:update'))
 const tab = ref('reminders')
 
@@ -137,6 +147,14 @@ onMounted(() => {
 
 <template>
   <div class="kc-card">
+    <el-alert
+      v-if="school"
+      type="info"
+      :closable="false"
+      show-icon
+      :title="`正在编辑「${school}」的设置：本校没改的项沿用平台设置，只对本校成员生效`"
+      class="banner"
+    />
     <el-tabs v-model="tab">
       <el-tab-pane label="提醒文案" name="reminders">
         <el-form v-if="tpl" label-width="170px" style="max-width: 860px">
@@ -175,6 +193,7 @@ onMounted(() => {
             </div>
           </el-form-item>
           <el-form-item v-if="canEdit">
+            <el-button v-if="school" @click="resetToPlatform('reminders', '提醒文案')">恢复成平台的</el-button>
             <el-button @click="resetTpl">恢复默认</el-button>
             <el-button type="primary" :loading="saving" @click="saveTpl">保存</el-button>
           </el-form-item>
@@ -196,6 +215,7 @@ onMounted(() => {
               <el-input v-model="agreement.content" type="textarea" :rows="22" placeholder="支持 Markdown" />
             </el-form-item>
             <el-form-item v-if="canEdit">
+              <el-button v-if="school" @click="resetToPlatform('agreement', '用户协议')">用平台的协议</el-button>
               <el-button type="primary" :loading="savingAg" @click="saveAgreement">保存</el-button>
             </el-form-item>
           </el-form>
@@ -243,7 +263,8 @@ onMounted(() => {
             <el-timeline>
               <el-timeline-item v-for="g in grouped" :key="g.dates[0]" :type="KIND[g.kind][1]" :timestamp="range(g.dates)">
                 {{ g.name }}
-                <el-tag v-if="g.source === 'custom'" size="small" type="warning">已调整</el-tag>
+                <el-tag v-if="g.source === 'custom'" size="small" type="warning">平台调整</el-tag>
+                <el-tag v-else-if="g.source === 'school'" size="small" type="success">本校调整</el-tag>
               </el-timeline-item>
             </el-timeline>
           </div>
@@ -289,6 +310,9 @@ onMounted(() => {
   font-size: 12px;
   line-height: 1.6;
   margin-top: 2px;
+}
+.banner {
+  margin-bottom: 8px;
 }
 .ag {
   display: grid;

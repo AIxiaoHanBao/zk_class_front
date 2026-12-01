@@ -1,5 +1,6 @@
 import axios, { AxiosError, type AxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
+import { tenantStore } from '@/utils/tenant'
 import { tokenStore } from '@/utils/token'
 
 export interface ApiResp<T> {
@@ -20,6 +21,8 @@ const http = axios.create({ baseURL: '/api/v1', timeout: 20000 })
 http.interceptors.request.use((config) => {
   const token = tokenStore.access
   if (token) config.headers.Authorization = `Bearer ${token}`
+  const tenant = tenantStore.id
+  if (tenant) config.headers['X-Tenant'] = String(tenant) // 当前学校
   return config
 })
 

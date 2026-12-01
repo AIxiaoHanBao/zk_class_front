@@ -2,7 +2,7 @@
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { onMounted, reactive, ref } from 'vue'
 import { billingApi } from '@/api'
-import type { BalanceRow, CostRow } from '@/api/types'
+import type { BalanceRow, CostRow, SchoolPool } from '@/api/types'
 
 const UNITS: Record<string, string> = { per_call: '每次', per_10min: '每 10 分钟视频', per_image: '每张图' }
 
@@ -45,14 +45,54 @@ async function adjust(b: BalanceRow) {
   loadBalances()
 }
 
-onMounted(() => {
+// 学校里：本校的 AI 点数池
+const pool = ref<SchoolPool | null>(null)
+const costName = (a: string) => costs.value.find((c) => c.action === a)?.name ?? a
+
+onMounted(async () => {
   loadCosts()
   loadBalances()
+  pool.value = await billingApi.pool()
 })
 </script>
 
 <template>
   <div class="wrap">
+    <div v-if="pool" class="kc-card">
+      <h3>{{ pool.school }} · AI 点数池</h3>
+      <template v-if="pool.enabled">
+        <div class="pool">
+          <el-progress
+            type="dashboard"
+            :percentage="pool.total ? Math.min(100, Math.round((pool.used / pool.total) * 100)) : 100"
+            :status="pool.remaining <= 0 ? 'exception' : undefined"
+          >
+            <template #default>
+              <div class="big">{{ pool.remaining }}</div>
+              <div class="muted">剩余 / 共 {{ pool.total }} 点</div>
+            </template>
+          </el-progress>
+          <div class="pool-tables">
+            <el-table :data="pool.by_user" size="small" max-height="260" empty-text="还没有人用过">
+              <el-table-column label="成员" min-width="120">
+                <template #default="{ row }">{{ row.nickname || row.username }}</template>
+              </el-table-column>
+              <el-table-column prop="calls" label="次数" width="70" />
+              <el-table-column prop="points" label="点数" width="80" />
+            </el-table>
+            <el-table :data="pool.by_action" size="small" max-height="260" empty-text="—">
+              <el-table-column label="功能" min-width="140">
+                <template #default="{ row }">{{ costName(row.action) }}</template>
+              </el-table-column>
+              <el-table-column prop="calls" label="次数" width="70" />
+              <el-table-column prop="points" label="点数" width="80" />
+            </el-table>
+          </div>
+        </div>
+        <p class="muted">本校成员在学校里用 AI 扣这里的点数；用完后请联系平台续充。</p>
+      </template>
+      <p v-else class="muted">本校没有开启 AI 点数池，成员用 AI 扣各自的个人点数。需要统一采购请联系平台。</p>
+    </div>
     <div class="kc-card">
       <h3>AI 操作定价</h3>
       <el-table :data="costs" row-key="id">
@@ -70,7 +110,7 @@ onMounted(() => {
     </div>
 
     <div class="kc-card">
-      <h3>本月用户额度</h3>
+      <h3>{{ pool ? '本校成员的个人额度（本月）' : '本月用户额度' }}</h3>
       <el-table :data="balances" row-key="user_id">
         <el-table-column prop="username" label="用户" min-width="120" />
         <el-table-column prop="nickname" label="昵称" min-width="110" />
@@ -98,6 +138,26 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.pool {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.pool-tables {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+.big {
+  font-size: 26px;
+  font-weight: 600;
+}
+.muted {
+  color: var(--kc-muted);
+  font-size: 12px;
+}
 .wrap {
   display: grid;
   gap: 16px;

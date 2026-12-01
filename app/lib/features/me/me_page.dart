@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/api_client.dart';
 import '../auth/session.dart';
 import '../engagement/stats_section.dart';
+import 'schools.dart';
 
 class MePage extends ConsumerWidget {
   const MePage({super.key});
@@ -42,6 +43,8 @@ class MePage extends ConsumerWidget {
               subtitle: Text('@${me.username} · ${me.planName} · 存储 $gb GB'),
             ),
           ),
+          const SizedBox(height: 12),
+          const SchoolsSection(),
           const SizedBox(height: 16),
           if (me.hasPerm('app:plan:view')) ...[
             const StudyStatsCard(),

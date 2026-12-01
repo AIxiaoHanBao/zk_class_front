@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../me/schools.dart';
 import '../../core/theme.dart';
 import '../auth/session.dart';
 import '../courses/courses_api.dart';
@@ -54,7 +55,16 @@ class HomePage extends ConsumerWidget {
                       children: [
                         Text('${_greeting()}，${me.displayName}', style: theme.textTheme.headlineSmall),
                         const SizedBox(height: 4),
-                        Text('今天也学一点点', style: TextStyle(color: theme.colorScheme.outline)),
+                        // 加入了学校：显示当前所在的学校，点一下切换
+                        if (me.tenants.isNotEmpty)
+                          ActionChip(
+                            avatar: Icon(me.tenant == null ? Icons.person_outline_rounded : Icons.school_rounded, size: 18),
+                            label: Text(me.tenant?.name ?? '个人空间'),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => showSchoolSwitcher(context, ref),
+                          )
+                        else
+                          Text('今天也学一点点', style: TextStyle(color: theme.colorScheme.outline)),
                       ],
                     ),
                   ),
@@ -75,8 +85,8 @@ class HomePage extends ConsumerWidget {
               _Card(
                 icon: Icons.auto_awesome_rounded,
                 iconColor: AppColors.cyan,
-                title: '本月 AI 点数',
-                trailing: Text(me.planName, style: TextStyle(color: theme.colorScheme.primary)),
+                title: q.school != null ? '学校 AI 点数' : '本月 AI 点数',
+                trailing: Text(q.school ?? me.planName, style: TextStyle(color: theme.colorScheme.primary)),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('${q.remaining}', style: theme.textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w600)),
                   const SizedBox(height: 8),
@@ -88,7 +98,7 @@ class HomePage extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Text('已用 ${q.used} / $total · ${q.period}',
+                  Text(q.school != null ? '全校已用 ${q.used} / $total · 在学校里用 AI 扣学校的点数' : '已用 ${q.used} / $total · ${q.period}',
                       style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline)),
                 ]),
               ),

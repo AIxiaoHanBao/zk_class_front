@@ -1,5 +1,8 @@
 import { del, get, patch, post, put, putToStorage, request, type Page } from './http'
 import type {
+  Brief,
+  SchoolPool,
+  TenantRow,
   AiTaskRow,
   AiTaskSummary,
   CalendarDay,
@@ -56,6 +59,9 @@ export const userApi = {
   update: (id: number, data: object) => put<UserRow>(`/system/users/${id}`, data),
   remove: (id: number) => del(`/system/users/${id}`),
   resetPassword: (id: number, password: string) => post(`/system/users/${id}/reset-password`, { password }),
+  assignableRoles: () => get<Brief[]>('/system/users/assignable-roles'),
+  addExisting: (data: { username: string; role_ids: number[]; remark: string }) =>
+    post<UserRow>('/system/users/add-existing', data),
 }
 
 export const roleApi = {
@@ -92,6 +98,7 @@ export const billingApi = {
   balances: (params: object) => get<Page<BalanceRow>>('/system/ai-quota/balances', params),
   adjust: (userId: number, delta: number, reason: string) =>
     post(`/system/ai-quota/${userId}/adjust`, { delta, reason }),
+  pool: () => get<SchoolPool | null>('/system/ai-quota/pool'),
 }
 
 export const redeemApi = {
@@ -146,7 +153,7 @@ export const userCourseApi = {
 export const recoApi = {
   dashboard: () => get<Dashboard>('/system/dashboard'),
   profile: (userId: number) => get<UserProfileData>(`/system/users/${userId}/profile`),
-  config: () => get<{ config: RecoConfig; defaults: RecoConfig }>('/system/reco/config'),
+  config: () => get<{ config: RecoConfig; defaults: RecoConfig; tenant?: boolean }>('/system/reco/config'),
   saveConfig: (patch: object) => put<{ config: RecoConfig; defaults: RecoConfig }>('/system/reco/config', { patch }),
   pushes: (params: object) => get<Page<PushRow>>('/system/pushes', params),
   stats: (days = 30) => get<PushStats>('/system/pushes/stats', { days }),
@@ -175,6 +182,8 @@ export const classApi = {
 }
 
 export const settingApi = {
+  /** 学校里：删掉本校的这项设置，恢复成平台的 */
+  reset: (key: string) => del(`/system/settings/${key}`),
   reminders: () =>
     get<{ value: ReminderTemplates; defaults: ReminderTemplates; placeholders: Record<string, string[]> }>('/system/settings/reminders'),
   saveReminders: (value: ReminderTemplates) =>
@@ -185,4 +194,12 @@ export const settingApi = {
   agreement: () => get<{ value: AgreementSetting; defaults: AgreementSetting }>('/system/settings/agreement'),
   saveAgreement: (value: AgreementSetting) => put<{ value: AgreementSetting }>('/system/settings/agreement', { value }),
   year: (year: number) => get<{ year: number; supported: boolean; days: CalendarDay[] }>('/system/settings/calendar/year', { year }),
+}
+
+export const tenantApi = {
+  list: (params: object) => get<Page<TenantRow>>('/system/tenants', params),
+  create: (data: object) => post<TenantRow>('/system/tenants', data),
+  update: (id: number, data: object) => put<TenantRow>(`/system/tenants/${id}`, data),
+  remove: (id: number) => del(`/system/tenants/${id}`),
+  resetCode: (id: number) => post<{ join_code: string }>(`/system/tenants/${id}/join-code/reset`),
 }

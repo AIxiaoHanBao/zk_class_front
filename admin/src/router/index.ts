@@ -2,6 +2,7 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import type { MenuNode } from '@/api/types'
 import Layout from '@/layout/Layout.vue'
 import { useUserStore } from '@/stores/user'
+import { tenantStore } from '@/utils/tenant'
 import { tokenStore } from '@/utils/token'
 
 // 菜单里的 component 字段（如 system/user/index）对应 src/views 下的文件
@@ -66,7 +67,19 @@ router.beforeEach(async (to) => {
       store.logout()
       return { path: '/login', query: { redirect: to.fullPath } }
     }
+    // 选的学校已经进不去了（被移出 / 学校停用）：回到平台
+    if (tenantStore.id && store.me?.tenant.current?.id !== tenantStore.id) {
+      tenantStore.set(null)
+      location.reload()
+      return false
+    }
     const routes = menusToRoutes(store.menus)
+    // 学校管理员在平台里没有管理菜单：自动进入他的第一个学校
+    if (!routes.length && !tenantStore.id && store.me?.tenant.mine.length) {
+      tenantStore.set(store.me.tenant.mine[0].id)
+      location.reload()
+      return false
+    }
     for (const r of routes) router.addRoute('root', r)
     router.addRoute(notFound)
     homePath = routes.find((r) => r.path === '/dashboard')?.path ?? routes[0]?.path ?? '/no-permission'
