@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'features/auth/agreement.dart';
 import 'features/auth/login_page.dart';
 import 'features/auth/session.dart';
 import 'features/classes/assignment_page.dart';
@@ -143,6 +144,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         return Uri(path: '/splash', queryParameters: {'from': state.uri.toString()}).toString();
       }
       final me = session.value;
+      if (loc == '/agreement') return null; // 协议登录前后都能看
       if (me == null) return loc == '/login' ? null : '/login';
       bool allowed(String path) => path == '/me' || me.menus.any((m) => path.startsWith(m.path));
       if (loc == '/login' || loc == '/splash') {
@@ -155,6 +157,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: '/splash', builder: (_, _) => const SplashPage()),
       GoRoute(path: '/login', builder: (_, _) => const LoginPage()),
+      GoRoute(path: '/agreement', builder: (_, _) => const AgreementPage()),
       ShellRoute(
         builder: (context, state, child) => AppShell(location: state.matchedLocation, child: child),
         routes: [

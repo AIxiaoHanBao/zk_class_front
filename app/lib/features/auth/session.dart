@@ -52,6 +52,8 @@ class Me {
     required this.quota,
     required this.allowAiAnalysis,
     required this.allowPersonalizedPush,
+    required this.agreementVersion,
+    required this.agreementAgreed,
   });
 
   factory Me.fromJson(Map<String, dynamic> j) {
@@ -69,6 +71,8 @@ class Me {
       quota: AiQuota.fromJson(j['ai_quota'] as Map<String, dynamic>),
       allowAiAnalysis: user['allow_ai_analysis'] as bool? ?? false,
       allowPersonalizedPush: user['allow_personalized_push'] as bool? ?? false,
+      agreementVersion: (j['agreement'] as Map<String, dynamic>?)?['version'] as String? ?? '',
+      agreementAgreed: (j['agreement'] as Map<String, dynamic>?)?['agreed'] as bool? ?? true,
     );
   }
 
@@ -83,6 +87,8 @@ class Me {
   final AiQuota quota;
   final bool allowAiAnalysis;
   final bool allowPersonalizedPush;
+  final String agreementVersion;
+  final bool agreementAgreed; // 没同意过当前版本的用户协议：打开 App 时请用户确认
 
   String get displayName => nickname.isNotEmpty ? nickname : username;
 
@@ -113,19 +119,32 @@ class SessionNotifier extends AsyncNotifier<Me?> {
   Future<void> _saveTokens(Map<String, dynamic> t) =>
       ref.read(tokenStorageProvider).save(t['access_token'] as String, t['refresh_token'] as String);
 
-  Future<void> login(String username, String password) async {
-    final t = await _api.post<Map<String, dynamic>>('/auth/login', {'username': username, 'password': password});
+  /// agree：登录页勾选了同意协议（还没同意过的账号会记录下来）
+  Future<void> login(String username, String password, {bool agree = false}) async {
+    final t = await _api.post<Map<String, dynamic>>(
+      '/auth/login',
+      {'username': username, 'password': password, 'agree': agree},
+    );
     await _saveTokens(t);
     state = AsyncData(await _fetchMe());
   }
 
-  Future<void> register(String username, String password, String nickname) async {
-    final t = await _api.post<Map<String, dynamic>>(
-      '/auth/register',
-      {'username': username, 'password': password, 'nickname': nickname},
-    );
+  /// 注册必须同意用户协议；allowAiAnalysis 默认开启，用户可以取消勾选
+  Future<void> register(String username, String password, String nickname, {bool allowAiAnalysis = true}) async {
+    final t = await _api.post<Map<String, dynamic>>('/auth/register', {
+      'username': username,
+      'password': password,
+      'nickname': nickname,
+      'agree': true,
+      'allow_ai_analysis': allowAiAnalysis,
+    });
     await _saveTokens(t);
     state = AsyncData(await _fetchMe());
+  }
+
+  Future<void> agree(String version, bool allowAiAnalysis) async {
+    await _api.post<Map<String, dynamic>>('/auth/agree', {'version': version, 'allow_ai_analysis': allowAiAnalysis});
+    await reload();
   }
 
   Future<void> reload() async => state = AsyncData(await _fetchMe());

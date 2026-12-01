@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api_client.dart';
 import '../../core/brand.dart';
 import '../../core/theme.dart';
+import 'agreement.dart';
 import 'session.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
@@ -21,6 +22,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   bool _registerMode = false;
   bool _busy = false;
   bool _obscure = true;
+  bool _agreed = false;
+  bool _allowAi = true; // 同意协议时默认允许 AI 分析，可以取消
 
   @override
   void dispose() {
@@ -32,13 +35,24 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
+    if (!_agreed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请先阅读并同意《用户协议与隐私说明》')),
+      );
+      return;
+    }
     setState(() => _busy = true);
     final session = ref.read(sessionProvider.notifier);
     try {
       if (_registerMode) {
-        await session.register(_username.text.trim(), _password.text, _nickname.text.trim());
+        await session.register(
+          _username.text.trim(),
+          _password.text,
+          _nickname.text.trim(),
+          allowAiAnalysis: _allowAi,
+        );
       } else {
-        await session.login(_username.text.trim(), _password.text);
+        await session.login(_username.text.trim(), _password.text, agree: true);
       }
     } on ApiException catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
@@ -123,7 +137,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         return null;
                       },
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 12),
+                    AgreeCheck(value: _agreed, onChanged: (v) => setState(() => _agreed = v)),
+                    if (_registerMode) AllowAiCheck(value: _allowAi, onChanged: (v) => setState(() => _allowAi = v)),
+                    const SizedBox(height: 12),
                     FilledButton(
                       onPressed: _busy ? null : _submit,
                       child: _busy

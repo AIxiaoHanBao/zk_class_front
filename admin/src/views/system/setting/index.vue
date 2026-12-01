@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onMounted, reactive, ref } from 'vue'
+import AppMarkdown from './AgreementPreview.vue'
 import { settingApi } from '@/api'
-import type { CalendarDay, CalendarOverride, ReminderTemplates } from '@/api/types'
+import type { AgreementSetting, CalendarDay, CalendarOverride, ReminderTemplates } from '@/api/types'
 import { useUserStore } from '@/stores/user'
 
 const store = useUserStore()
@@ -48,6 +49,38 @@ async function saveTpl() {
 async function resetTpl() {
   await ElMessageBox.confirm('恢复默认文案和时间？保存后生效。', '恢复默认')
   tpl.value = JSON.parse(JSON.stringify(defaults.value))
+}
+
+// ---------- 用户协议 ----------
+const agreement = ref<AgreementSetting | null>(null)
+const publishedVersion = ref('')
+const savingAg = ref(false)
+
+async function loadAgreement() {
+  const r = await settingApi.agreement()
+  agreement.value = { ...r.value }
+  publishedVersion.value = r.value.version
+}
+
+async function saveAgreement() {
+  if (!agreement.value) return
+  const bump = agreement.value.version !== publishedVersion.value
+  await ElMessageBox.confirm(
+    bump
+      ? `发布新版本 ${agreement.value.version}：所有用户下次打开 App 时都要重新同意。确定发布？`
+      : '版本号没变：只修改文字，已经同意过的用户不会被要求重新同意。确定保存？',
+    '保存用户协议',
+    { type: bump ? 'warning' : 'info' },
+  )
+  savingAg.value = true
+  try {
+    const r = await settingApi.saveAgreement(agreement.value)
+    agreement.value = { ...r.value }
+    publishedVersion.value = r.value.version
+    ElMessage.success('已保存')
+  } finally {
+    savingAg.value = false
+  }
 }
 
 // ---------- 节假日 ----------
@@ -98,6 +131,7 @@ const range = (ds: string[]) => (ds.length === 1 ? ds[0].slice(5) : `${ds[0].sli
 onMounted(() => {
   loadTpl()
   loadCal()
+  loadAgreement()
 })
 </script>
 
@@ -145,6 +179,31 @@ onMounted(() => {
             <el-button type="primary" :loading="saving" @click="saveTpl">保存</el-button>
           </el-form-item>
         </el-form>
+      </el-tab-pane>
+
+      <el-tab-pane label="用户协议" name="agreement">
+        <p class="hint">
+          用户注册、登录时必须同意。同意时「允许 AI 分析我的笔记和标记」默认勾选（用户可以取消，之后也能在「我的」里关闭）。改了版本号再保存，所有用户下次打开 App 时会被要求重新同意。
+        </p>
+        <div v-if="agreement" class="ag">
+          <el-form label-width="70px">
+            <el-form-item label="版本号">
+              <el-input v-model="agreement.version" maxlength="16" style="width: 160px" />
+              <span class="unit">当前生效 {{ publishedVersion }}</span>
+            </el-form-item>
+            <el-form-item label="标题"><el-input v-model="agreement.title" maxlength="64" /></el-form-item>
+            <el-form-item label="正文">
+              <el-input v-model="agreement.content" type="textarea" :rows="22" placeholder="支持 Markdown" />
+            </el-form-item>
+            <el-form-item v-if="canEdit">
+              <el-button type="primary" :loading="savingAg" @click="saveAgreement">保存</el-button>
+            </el-form-item>
+          </el-form>
+          <div class="ag-preview">
+            <h3>{{ agreement.title }}</h3>
+            <AppMarkdown :source="agreement.content" />
+          </div>
+        </div>
       </el-tab-pane>
 
       <el-tab-pane label="节假日" name="calendar">
@@ -230,6 +289,18 @@ onMounted(() => {
   font-size: 12px;
   line-height: 1.6;
   margin-top: 2px;
+}
+.ag {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+}
+.ag-preview {
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  padding: 4px 20px;
+  max-height: 640px;
+  overflow: auto;
 }
 .cal {
   display: grid;

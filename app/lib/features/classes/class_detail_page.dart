@@ -12,6 +12,7 @@ import '../courses/courses_api.dart';
 import '../courses/courses_page.dart' show CourseCard, showError;
 import '../courses/models.dart';
 import 'assignment_page.dart';
+import 'class_report_tab.dart';
 import 'classes_api.dart';
 
 class ClassDetailPage extends ConsumerWidget {
@@ -116,7 +117,7 @@ class _ClassView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     return DefaultTabController(
-      length: info.isTeacher ? 4 : 3,
+      length: info.isTeacher ? 5 : 3,
       child: Scaffold(
         appBar: AppBar(
           title: Column(
@@ -181,6 +182,7 @@ class _ClassView extends ConsumerWidget {
               const Tab(text: '群聊'),
               const Tab(text: '作业'),
               const Tab(text: '课程'),
+              if (info.isTeacher) const Tab(text: '学情'),
               if (info.isTeacher) const Tab(text: '成员'),
             ],
           ),
@@ -190,6 +192,7 @@ class _ClassView extends ConsumerWidget {
             ChatTab(info: info),
             _AssignmentsTab(info: info),
             _CoursesTab(info: info),
+            if (info.isTeacher) ClassReportTab(info: info),
             if (info.isTeacher) _MembersTab(info: info),
           ],
         ),

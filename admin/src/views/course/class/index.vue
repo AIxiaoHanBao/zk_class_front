@@ -2,13 +2,16 @@
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { classApi } from '@/api'
-import type { ClassDetail, ClassRow } from '@/api/types'
+import type { ClassDetail, ClassReport, ClassRow } from '@/api/types'
 
 const rows = ref<ClassRow[]>([])
 const total = ref(0)
 const loading = ref(false)
 const query = reactive({ page: 1, size: 20, keyword: '', archived: false as boolean | '' })
 const detail = ref<ClassDetail | null>(null)
+const report = ref<ClassReport | null>(null)
+const pctOf = (v: number) => `${Math.round(v * 100)}%`
+const riskOf = (uid: number) => report.value?.students.find((s) => s.user_id === uid)?.risk ?? []
 const drawer = ref(false)
 
 const fmt = (s: string) => new Date(s).toLocaleDateString('zh-CN')
@@ -41,7 +44,7 @@ async function load() {
 }
 
 async function open(row: ClassRow) {
-  detail.value = await classApi.detail(row.id)
+  ;[detail.value, report.value] = await Promise.all([classApi.detail(row.id), classApi.report(row.id)])
   drawer.value = true
 }
 
@@ -58,7 +61,7 @@ async function remove(uid: number, name: string) {
   if (!detail.value) return
   await ElMessageBox.confirm(`把 ${name} 移出「${detail.value.name}」？`, '移除成员', { type: 'warning' })
   await classApi.removeMember(detail.value.id, uid)
-  detail.value = await classApi.detail(detail.value.id)
+  ;[detail.value, report.value] = await Promise.all([classApi.detail(detail.value.id), classApi.report(detail.value.id)])
   load()
 }
 
@@ -120,7 +123,7 @@ onMounted(load)
     </div>
   </div>
 
-  <el-drawer v-model="drawer" :title="detail?.name" size="760px">
+  <el-drawer v-model="drawer" :title="detail?.name" size="860px">
     <template v-if="detail">
       <p class="muted">
         创建者 {{ detail.owner }} · 邀请码 <code>{{ detail.invite_code }}</code> · {{ students.length }} 名学生 · 作业 {{ detail.assignments }} 份
@@ -130,7 +133,40 @@ onMounted(load)
         <el-tag v-for="c in detail.courses" :key="c.id" size="small">{{ c.title }}</el-tag>
         <span v-if="!detail.courses.length" class="muted">还没有布置课程</span>
       </div>
-      <el-table :data="students" size="small" empty-text="还没有学生" style="margin-top: 12px">
+      <div v-if="report" class="overview">
+        <div><b>{{ pctOf(report.overview.avg_completion) }}</b><span>平均完成度</span></div>
+        <div><b>{{ report.overview.active_7d }}/{{ report.overview.students }}</b><span>近 7 天学习</span></div>
+        <div><b>{{ report.overview.minutes_7d }}</b><span>近 7 天分钟</span></div>
+        <div><b>{{ report.overview.submit_rate == null ? '—' : pctOf(report.overview.submit_rate) }}</b><span>作业提交率</span></div>
+        <div :class="{ warn: report.overview.at_risk }"><b>{{ report.overview.at_risk }}</b><span>需要关注</span></div>
+      </div>
+      <h4>课程完成情况</h4>
+      <el-collapse v-if="report?.courses.length">
+        <el-collapse-item v-for="c in report.courses" :key="c.id" :name="c.id">
+          <template #title>
+            <div class="ctitle">
+              <span>{{ c.title }}</span>
+              <el-progress :percentage="Math.round(c.avg_completion * 100)" :stroke-width="8" style="width: 160px" />
+              <span class="muted">学完 {{ c.finished }} 人 · 未开始 {{ c.not_started }} 人</span>
+            </div>
+          </template>
+          <el-table :data="c.items" size="small">
+            <el-table-column prop="title" label="课时" min-width="200" show-overflow-tooltip />
+            <el-table-column label="完成" width="200">
+              <template #default="{ row }">
+                <el-progress :percentage="report.overview.students ? Math.round((row.done / report.overview.students) * 100) : 0" :stroke-width="6">
+                  {{ row.done }}/{{ report.overview.students }}
+                </el-progress>
+              </template>
+            </el-table-column>
+            <el-table-column label="疑问标记" width="90">
+              <template #default="{ row }"><span :class="{ err: row.questions }">{{ row.questions }}</span></template>
+            </el-table-column>
+          </el-table>
+        </el-collapse-item>
+      </el-collapse>
+      <h4>学生</h4>
+      <el-table :data="students" size="small" empty-text="还没有学生">
         <el-table-column label="学生" min-width="120">
           <template #default="{ row }">
             {{ row.name }}
@@ -146,6 +182,11 @@ onMounted(load)
         <el-table-column label="近 7 天" width="80"><template #default="{ row }">{{ row.minutes_7d }} 分钟</template></el-table-column>
         <el-table-column label="最近学习" width="80"><template #default="{ row }">{{ ago(row.last_active) }}</template></el-table-column>
         <el-table-column label="作业" width="70"><template #default="{ row }">{{ row.submitted }}/{{ detail.assignments }}</template></el-table-column>
+        <el-table-column label="需要关注" min-width="140">
+          <template #default="{ row }">
+            <el-tag v-for="r in riskOf(row.user_id)" :key="r" type="danger" size="small" class="risk">{{ r }}</el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="拖延" width="70">
           <template #default="{ row }">
             <el-tag :type="procrastType(row.procrastination)" size="small" round>{{ row.procrastination ?? '—' }}</el-tag>
@@ -180,6 +221,49 @@ onMounted(load)
 }
 .tip {
   margin-top: 10px;
+}
+.overview {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin: 14px 0;
+}
+.overview > div {
+  background: var(--el-fill-color-light);
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+}
+.overview b {
+  font-size: 18px;
+  color: var(--kc-primary);
+}
+.overview span {
+  font-size: 12px;
+  color: var(--kc-muted);
+}
+.overview .warn b {
+  color: var(--el-color-danger);
+}
+h4 {
+  margin: 16px 0 6px;
+}
+.ctitle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+.ctitle > span:first-child {
+  font-weight: 600;
+  min-width: 120px;
+}
+.err {
+  color: var(--el-color-danger);
+}
+.risk {
+  margin: 0 4px 2px 0;
 }
 :deep(.el-table__row) {
   cursor: pointer;

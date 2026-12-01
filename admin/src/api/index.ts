@@ -7,6 +7,8 @@ import type {
   CampaignRow,
   ReminderTemplates,
   ClassDetail,
+  ClassReport,
+  AgreementSetting,
   ClassRow,
   Dashboard,
   PushRow,
@@ -167,6 +169,7 @@ export const aiTaskApi = {
 export const classApi = {
   list: (params: object) => get<Page<ClassRow>>('/system/classes', params),
   detail: (id: number) => get<ClassDetail>(`/system/classes/${id}`),
+  report: (id: number) => get<ClassReport>(`/system/classes/${id}/report`),
   update: (id: number, data: { archived?: boolean; join_open?: boolean }) => patch(`/system/classes/${id}`, data),
   removeMember: (id: number, userId: number) => del(`/system/classes/${id}/members/${userId}`),
 }
@@ -179,5 +182,7 @@ export const settingApi = {
   calendar: () => get<{ value: { overrides: CalendarOverride[] } }>('/system/settings/calendar'),
   saveCalendar: (overrides: CalendarOverride[]) =>
     put<{ value: { overrides: CalendarOverride[] } }>('/system/settings/calendar', { value: { overrides } }),
+  agreement: () => get<{ value: AgreementSetting; defaults: AgreementSetting }>('/system/settings/agreement'),
+  saveAgreement: (value: AgreementSetting) => put<{ value: AgreementSetting }>('/system/settings/agreement', { value }),
   year: (year: number) => get<{ year: number; supported: boolean; days: CalendarDay[] }>('/system/settings/calendar/year', { year }),
 }

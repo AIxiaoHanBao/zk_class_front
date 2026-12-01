@@ -62,6 +62,11 @@ class MePage extends ConsumerWidget {
               value: me.allowPersonalizedPush,
               onChanged: (v) => setPrivacy(push: v),
             ),
+            ListTile(
+              title: const Text('用户协议与隐私说明'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => context.push('/agreement'),
+            ),
           ]),
           const SizedBox(height: 16),
           _Section('账号', [

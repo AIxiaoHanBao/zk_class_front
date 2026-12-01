@@ -426,3 +426,37 @@ export interface CalendarOverride {
 export interface CalendarDay extends CalendarOverride {
   source: 'law' | 'custom'
 }
+
+export interface ClassReport {
+  overview: {
+    students: number
+    pending: number
+    active_7d: number
+    minutes_7d: number
+    lessons: number
+    avg_completion: number
+    finished_all: number
+    assignments: number
+    submit_rate: number | null
+    avg_score: number | null
+    at_risk: number
+  }
+  trend: { date: string; minutes: number; active: number }[]
+  courses: {
+    id: number
+    title: string
+    lessons: number
+    avg_completion: number
+    finished: number
+    not_started: number
+    items: { id: number; title: string; kind: string; done: number; questions: number }[]
+  }[]
+  assignments: { id: number; title: string; due_at: string | null; max_score: number; submitted: number; late: number; graded: number; avg_score: number | null }[]
+  students: { user_id: number; name: string; completion: number; missing: number; avg_score: number | null; risk: string[] }[]
+}
+
+export interface AgreementSetting {
+  version: string
+  title: string
+  content: string
+}

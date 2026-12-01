@@ -5,8 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/brand.dart';
 import '../../core/icons.dart';
 import '../../router.dart';
+import '../auth/agreement.dart';
 import '../auth/session.dart';
 import '../engagement/engagement_api.dart';
+
+bool _reconsentShowing = false;
 
 /// 主框架：入口由后台菜单配置决定。手机用底部导航，宽屏（Web / 平板）用侧边导航。
 class AppShell extends ConsumerWidget {
@@ -19,6 +22,14 @@ class AppShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(sessionProvider).value;
     if (me != null) ref.read(eventReporterProvider).appOpen(); // 每次启动记一次（拖延检测用）
+    if (me != null && !me.agreementAgreed && !_reconsentShowing) {
+      // 老账号或协议更新后：请用户确认新版协议
+      _reconsentShowing = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (context.mounted) await showReconsent(context, ref, me);
+        _reconsentShowing = false;
+      });
+    }
     final menus = (me?.menus ?? const <AppMenu>[])
         .where((m) => appPages.containsKey(m.path))
         .toList();
