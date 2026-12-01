@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../core/api_client.dart';
+import '../engagement/engagement_api.dart';
 import 'ai_reports.dart';
 import '../../core/theme.dart';
 import '../auth/session.dart';
@@ -185,6 +186,11 @@ class _LessonState extends ConsumerState<_Lesson> {
   Timer? _subPoll;
   late final CoursesApi _api = ref.read(coursesApiProvider);
   late final ApiClient _client = ref.read(apiClientProvider); // dispose 时 ref 已不可用，提前取好
+  late final StudySession _study = StudySession(
+    ref.read(eventReporterProvider),
+    courseId: widget.courseId,
+    itemId: widget.initial.item.id,
+  );
 
   CourseItem get _item => widget.initial.item;
   String get _base => '/courses/${widget.courseId}/items/${_item.id}';
@@ -192,6 +198,7 @@ class _LessonState extends ConsumerState<_Lesson> {
   @override
   void initState() {
     super.initState();
+    _study.start(); // 学习时长统计、拖延检测
     final url = widget.initial.fileUrl;
     if (_item.kind == ItemKind.video && url != null) {
       final c = VideoPlayerController.networkUrl(Uri.parse(url));
@@ -230,6 +237,7 @@ class _LessonState extends ConsumerState<_Lesson> {
 
   @override
   void dispose() {
+    _study.end();
     _saveTimer?.cancel();
     _subPoll?.cancel();
     _savePosition();

@@ -10,6 +10,8 @@ import 'features/classes/classes_page.dart';
 import 'features/kb/kb_pages.dart';
 import 'features/common/splash_page.dart';
 import 'features/courses/ai_reports.dart';
+import 'features/engagement/focus_page.dart' as focus;
+import 'features/engagement/notifications_page.dart';
 import 'features/courses/course_detail_page.dart';
 import 'features/courses/courses_page.dart';
 import 'features/courses/lesson_page.dart';
@@ -84,7 +86,24 @@ final Map<String, List<RouteBase>> appSubRoutes = {
       ),
     ),
   ],
+  '/home': [
+    GoRoute(path: 'notifications', builder: (_, _) => const NotificationsPage()),
+  ],
   '/plan': [
+    // 专注 / 番茄钟：?minutes=&course=&item=&slot=&title=（从提醒「只学 10 分钟」进来时带上）
+    GoRoute(
+      path: 'focus',
+      builder: (_, s) {
+        final q = s.uri.queryParameters;
+        return focus.FocusPage(
+          minutes: int.tryParse(q['minutes'] ?? '') ?? 25,
+          courseId: int.tryParse(q['course'] ?? ''),
+          itemId: int.tryParse(q['item'] ?? ''),
+          slotId: int.tryParse(q['slot'] ?? ''),
+          title: q['title'],
+        );
+      },
+    ),
     GoRoute(path: 'chat', builder: (_, _) => const PlanChatPage()),
     GoRoute(path: 'settings', builder: (_, _) => const PlanSettingsPage()),
   ],

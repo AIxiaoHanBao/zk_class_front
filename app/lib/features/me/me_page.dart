@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
 import '../auth/session.dart';
+import '../engagement/stats_section.dart';
 
 class MePage extends ConsumerWidget {
   const MePage({super.key});
@@ -41,10 +42,16 @@ class MePage extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 16),
+          if (me.hasPerm('app:plan:view')) ...[
+            const StudyStatsCard(),
+            const SizedBox(height: 16),
+            const _Section('通知设置', [ReminderSettingsTiles()]),
+            const SizedBox(height: 16),
+          ],
           _Section('隐私与授权', [
             SwitchListTile(
               title: const Text('允许 AI 分析我的笔记和标记'),
-              subtitle: const Text('用于生成个人笔记、侧重点总结和知识图谱'),
+              subtitle: const Text('用于生成个人笔记、侧重点总结、知识图谱、AI 排课和个性化鼓励'),
               value: me.allowAiAnalysis,
               onChanged: (v) => setPrivacy(ai: v),
             ),

@@ -6,6 +6,7 @@ import '../../core/brand.dart';
 import '../../core/icons.dart';
 import '../../router.dart';
 import '../auth/session.dart';
+import '../engagement/engagement_api.dart';
 
 /// 主框架：入口由后台菜单配置决定。手机用底部导航，宽屏（Web / 平板）用侧边导航。
 class AppShell extends ConsumerWidget {
@@ -17,6 +18,7 @@ class AppShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(sessionProvider).value;
+    if (me != null) ref.read(eventReporterProvider).appOpen(); // 每次启动记一次（拖延检测用）
     final menus = (me?.menus ?? const <AppMenu>[])
         .where((m) => appPages.containsKey(m.path))
         .toList();

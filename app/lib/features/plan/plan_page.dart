@@ -376,6 +376,11 @@ class _PlanPageState extends ConsumerState<PlanPage> {
               onPressed: _openSettings,
             ),
           IconButton(
+            tooltip: '专注 / 番茄钟',
+            icon: const Icon(Icons.timer_outlined),
+            onPressed: () => context.push('/plan/focus'),
+          ),
+          IconButton(
             tooltip: '订阅到系统日历',
             icon: const Icon(Icons.event_available_rounded),
             onPressed: _subscribe,
