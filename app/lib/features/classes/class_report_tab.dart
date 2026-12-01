@@ -10,6 +10,11 @@ final classReportProvider = FutureProvider.autoDispose.family<Json, int>(
   (ref, id) => ref.read(apiClientProvider).get<Json>('/classes/$id/report'),
 );
 
+String _mmss(int ms) {
+  final s = ms ~/ 1000;
+  return '${(s ~/ 60).toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}';
+}
+
 String _pct(num v) => '${(v * 100).round()}%';
 
 String _ago(String? iso) {
@@ -384,12 +389,17 @@ class _CourseCard extends StatelessWidget {
           ),
           childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           children: [
-            for (final it in items)
+            for (final it in items) ...[
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Row(
                   children: [
                     Expanded(child: Text(it['title'] as String, overflow: TextOverflow.ellipsis)),
+                    if ((it['rewatch'] as int? ?? 0) > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: Text('回看 ${it['rewatch']}', style: TextStyle(fontSize: 12, color: cs.tertiary)),
+                      ),
                     if ((it['questions'] as int) > 0)
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
@@ -407,6 +417,23 @@ class _CourseCard extends StatelessWidget {
                   ],
                 ),
               ),
+              if (it['hotspot'] case final Json h)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    children: [
+                      Icon(Icons.fast_rewind_rounded, size: 14, color: cs.tertiary),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          '${_mmss(h['start_ms'] as int)}–${_mmss(h['end_ms'] as int)} 被 ${h['users']} 人反复回看，可以考虑补讲',
+                          style: TextStyle(fontSize: 12, color: cs.tertiary),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
           ],
         ),
       ),

@@ -8,6 +8,7 @@ import 'package:video_player/video_player.dart';
 
 import '../../core/api_client.dart';
 import '../engagement/engagement_api.dart';
+import '../engagement/seek_tracker.dart';
 import '../notes/rich_editor.dart';
 import 'ai_reports.dart';
 import '../../core/theme.dart';
@@ -194,6 +195,19 @@ class _LessonState extends ConsumerState<_Lesson> {
     itemId: widget.initial.item.id,
   );
 
+  // 回看 / 快进：上报给后端，AI 笔记重点讲回看的片段，老师能看到大家反复回看哪里
+  late final SeekTracker _seeks = SeekTracker(
+    (from, to, source) => ref
+        .read(eventReporterProvider)
+        .add(
+          'seek',
+          courseId: widget.courseId,
+          itemId: widget.initial.item.id,
+          meta: {'from_ms': from, 'to_ms': to, 'source': source},
+        ),
+  );
+  Timer? _seekPoll;
+
   CourseItem get _item => widget.initial.item;
   String get _base => '/courses/${widget.courseId}/items/${_item.id}';
 
@@ -219,6 +233,8 @@ class _LessonState extends ConsumerState<_Lesson> {
                     start < c.value.duration - const Duration(seconds: 5))) {
               await c.seekTo(start);
             }
+            _seeks.reset(c.value.position.inMilliseconds, DateTime.now()); // 跳到上次的位置不算
+            _seekPoll = Timer.periodic(const Duration(seconds: 1), (_) => _seeks.poll(DateTime.now()));
             setState(() {});
             c.play();
           })
@@ -239,6 +255,8 @@ class _LessonState extends ConsumerState<_Lesson> {
 
   @override
   void dispose() {
+    _seekPoll?.cancel();
+    _seeks.flush();
     _study.end();
     _saveTimer?.cancel();
     _subPoll?.cancel();
@@ -253,6 +271,14 @@ class _LessonState extends ConsumerState<_Lesson> {
   /// 看到 90% 自动算完成
   void _onTick() {
     final v = _video!.value;
+    if (v.isInitialized && _seekPoll != null) {
+      _seeks.onPosition(
+        v.position.inMilliseconds,
+        DateTime.now(),
+        playing: v.isPlaying && !v.isBuffering,
+        speed: v.playbackSpeed,
+      );
+    }
     if (_done || !v.isInitialized || !hasKnownDuration(v)) return;
     if (v.position.inMilliseconds >= v.duration.inMilliseconds * 0.9) {
       _done = true;
@@ -272,6 +298,12 @@ class _LessonState extends ConsumerState<_Lesson> {
       'position_sec': sec,
     }).ignore();
   }
+
+  /// 从标记 / 章节 / 字幕 / 笔记跳过去：记下来源再跳
+  void Function(int ms) _seekVia(String source) => (ms) {
+    _seeks.markSource(source);
+    _seek(ms);
+  };
 
   Future<void> _seek(int ms) async {
     final c = _video;
@@ -423,7 +455,7 @@ class _LessonState extends ConsumerState<_Lesson> {
       error: _videoError,
       item: _item,
       markers: _markers,
-      onSeek: _seek,
+      onSeek: _seekVia('marker'),
       captions: _captionTracks,
       chapterStarts: [
         for (final c in _subs?.outline?.chapters ?? const <Chapter>[])
@@ -468,7 +500,7 @@ class _LessonState extends ConsumerState<_Lesson> {
     final markersPanel = _Timeline(
       markers: _markers,
       notes: _notes,
-      onSeek: _video == null ? null : _seek,
+      onSeek: _video == null ? null : _seekVia('note'),
       onDeleteMarker: _deleteMarker,
       onOpenNote: (n) async {
         await context.push('/notes/${n.id}');
@@ -489,7 +521,7 @@ class _LessonState extends ConsumerState<_Lesson> {
           ChapterView(
             video: _video!,
             outline: outline,
-            onSeek: _seek,
+            onSeek: _seekVia('chapter'),
             onRegenerate:
                 outline.method == 'auto' &&
                     _subs!.translateAvailable &&
@@ -510,7 +542,7 @@ class _LessonState extends ConsumerState<_Lesson> {
             video: _video!,
             segs: origSegs,
             secondary: trans == null ? null : _segs[trans.id],
-            onSeek: _seek,
+            onSeek: _seekVia('subtitle'),
           ),
         ),
     ];

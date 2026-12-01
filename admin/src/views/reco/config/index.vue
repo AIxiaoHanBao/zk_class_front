@@ -17,6 +17,7 @@ const WEIGHTS: [string, string][] = [
   ['join', '加入课程'],
   ['push_open', '推送被点开'],
   ['push_dismiss', '推送被忽略（不感兴趣）'],
+  ['rewatch', '视频回看一段（2 次回看计 1 个薄弱点）'],
 ]
 
 async function load() {

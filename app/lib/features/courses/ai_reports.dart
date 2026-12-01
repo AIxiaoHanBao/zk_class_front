@@ -452,6 +452,7 @@ class _FocusStats extends StatelessWidget {
                 tile('疑问', n(t, 'question'), Icons.help_outline_rounded),
                 tile('待复习', n(t, 'review'), Icons.replay_rounded),
                 tile('笔记', n(t, 'notes'), Icons.sticky_note_2_outlined),
+                tile('回看', n(t, 'rewatch'), Icons.fast_rewind_rounded),
               ],
             ),
             const SizedBox(height: 4),
@@ -480,6 +481,7 @@ class _FocusStats extends StatelessWidget {
                               if (n(l, 'question') > 0) '疑问 ${n(l, 'question')}',
                               if (n(l, 'review') > 0) '复习 ${n(l, 'review')}',
                               if (n(l, 'notes') > 0) '笔记 ${n(l, 'notes')}',
+                              if (n(l, 'rewatch') > 0) '回看 ${n(l, 'rewatch')}',
                             ].join(' · '),
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: theme.colorScheme.outline,
@@ -492,7 +494,7 @@ class _FocusStats extends StatelessWidget {
                         value: _score(l) / maxScore,
                         minHeight: 6,
                         borderRadius: BorderRadius.circular(3),
-                        color: n(l, 'question') > 0
+                        color: n(l, 'question') + n(l, 'rewatch') > 0
                             ? theme.colorScheme.tertiary
                             : theme.colorScheme.primary,
                       ),
@@ -510,5 +512,6 @@ class _FocusStats extends StatelessWidget {
       (l['key'] as int? ?? 0) +
       (l['question'] as int? ?? 0) * 2 +
       (l['review'] as int? ?? 0) +
-      (l['notes'] as int? ?? 0);
+      (l['notes'] as int? ?? 0) +
+      (l['rewatch'] as int? ?? 0);
 }

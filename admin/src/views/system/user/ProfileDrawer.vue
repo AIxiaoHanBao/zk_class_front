@@ -76,6 +76,7 @@ const chart = computed(() => {
             <template #default="{ row }">{{ row.course }} · {{ row.item }}</template>
           </el-table-column>
           <el-table-column prop="questions" label="疑问" width="70" />
+          <el-table-column label="回看" width="70"><template #default="{ row }">{{ row.rewatch ?? 0 }}</template></el-table-column>
         </el-table>
 
         <h4>最近推送</h4>

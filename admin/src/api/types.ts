@@ -315,7 +315,7 @@ export interface UserProfileData {
   allow_personalized_push: boolean
   allow_ai_analysis: boolean
   tags: Record<string, number>
-  weak: { course: string; item: string; questions: number; notes: string[] }[]
+  weak: { course: string; item: string; questions: number; rewatch?: number; notes: string[] }[]
   stats: {
     minutes_7d: number
     minutes_30d: number
@@ -449,7 +449,17 @@ export interface ClassReport {
     avg_completion: number
     finished: number
     not_started: number
-    items: { id: number; title: string; kind: string; done: number; questions: number }[]
+    items: {
+      id: number
+      title: string
+      kind: string
+      done: number
+      questions: number
+      rewatch: number
+      rewatch_users: number
+      skip: number
+      hotspot: { start_ms: number; end_ms: number; count: number; users: number } | null
+    }[]
   }[]
   assignments: { id: number; title: string; due_at: string | null; max_score: number; submitted: number; late: number; graded: number; avg_score: number | null }[]
   students: { user_id: number; name: string; completion: number; missing: number; avg_score: number | null; risk: string[] }[]

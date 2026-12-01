@@ -10,6 +10,10 @@ const loading = ref(false)
 const query = reactive({ page: 1, size: 20, keyword: '', archived: false as boolean | '' })
 const detail = ref<ClassDetail | null>(null)
 const report = ref<ClassReport | null>(null)
+const mmss = (ms: number) => {
+  const s = Math.floor(ms / 1000)
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+}
 const pctOf = (v: number) => `${Math.round(v * 100)}%`
 const riskOf = (uid: number) => report.value?.students.find((s) => s.user_id === uid)?.risk ?? []
 const drawer = ref(false)
@@ -159,6 +163,12 @@ onMounted(load)
                 </el-progress>
               </template>
             </el-table-column>
+            <el-table-column label="回看" min-width="150">
+              <template #default="{ row }">
+                <span>{{ row.rewatch }} 次</span>
+                <div v-if="row.hotspot" class="err small">{{ mmss(row.hotspot.start_ms) }}–{{ mmss(row.hotspot.end_ms) }} 被 {{ row.hotspot.users }} 人回看</div>
+              </template>
+            </el-table-column>
             <el-table-column label="疑问标记" width="90">
               <template #default="{ row }"><span :class="{ err: row.questions }">{{ row.questions }}</span></template>
             </el-table-column>
@@ -261,6 +271,9 @@ h4 {
 }
 .err {
   color: var(--el-color-danger);
+}
+.small {
+  font-size: 12px;
 }
 .risk {
   margin: 0 4px 2px 0;
