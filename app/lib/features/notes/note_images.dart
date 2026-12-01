@@ -57,13 +57,40 @@ class FileUrlResolver {
 final fileUrlResolverProvider = Provider((ref) => FileUrlResolver(ref.watch(apiClientProvider)));
 
 /// 显示一张笔记图片（kcfile: 或普通网址），点开全屏查看
-class NoteImage extends ConsumerWidget {
+class NoteImage extends ConsumerStatefulWidget {
   const NoteImage({super.key, required this.src, this.maxHeight = 360});
   final String src;
   final double maxHeight;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NoteImage> createState() => _NoteImageState();
+}
+
+class _NoteImageState extends ConsumerState<NoteImage> {
+  // 编辑器会频繁重建图片块（光标闪烁等），地址只查一次，不然一直停在「加载中」
+  Future<String?>? _url;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(NoteImage old) {
+    super.didUpdateWidget(old);
+    if (old.src != widget.src) _resolve();
+  }
+
+  void _resolve() {
+    final id = kcFileId(widget.src);
+    _url = id == null ? null : ref.read(fileUrlResolverProvider).url(id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final src = widget.src;
+    final maxHeight = widget.maxHeight;
     final id = kcFileId(src);
     final cs = Theme.of(context).colorScheme;
     Widget frame(Widget child) => Padding(
@@ -119,7 +146,7 @@ class NoteImage extends ConsumerWidget {
     );
     if (id == null) return shown(src);
     return FutureBuilder<String?>(
-      future: ref.read(fileUrlResolverProvider).url(id),
+      future: _url,
       builder: (context, snap) {
         if (snap.connectionState != ConnectionState.done) return placeholder('图片加载中', Icons.image_outlined);
         return snap.data == null ? placeholder('图片已删除', Icons.hide_image_outlined) : shown(snap.data!);

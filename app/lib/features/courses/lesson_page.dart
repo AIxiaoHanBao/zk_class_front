@@ -443,7 +443,7 @@ class _LessonState extends ConsumerState<_Lesson> {
       final r = await _client.post<Json>('/files/frames/${widget.courseId}/${_item.id}', {'time_ms': at});
       messenger.hideCurrentSnackBar();
       ref.read(fileUrlResolverProvider).remember(r['file_id'] as int, r['url'] as String);
-      await _quickNote(at: at, initial: '![](${r['ref']})\n');
+      await _quickNote(at: at, initial: '![](${r['ref']})\n\n');
     } catch (e) {
       messenger.hideCurrentSnackBar();
       if (mounted) showError(context, e);
@@ -1036,7 +1036,9 @@ class QuickNoteSheet extends ConsumerStatefulWidget {
 
 class QuickNoteSheetState extends ConsumerState<QuickNoteSheet> {
   static const phrases = ['考点', '没懂', '回看', '易错', '例题'];
-  late final QuillController _q = controllerFromMarkdown(widget.initialMarkdown);
+  // 有预置内容（截帧的图）时光标放到最后，接着写说明，不会和图片挤在一行
+  late final QuillController _q = controllerFromMarkdown(widget.initialMarkdown)
+    ..moveCursorToEnd();
   late bool _withTime = widget.anchorMs != null || widget.anchorPage != null;
   bool _saving = false;
 

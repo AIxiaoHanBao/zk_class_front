@@ -34,10 +34,7 @@ String preserveLineBreaks(String src) {
     final t = lines[i].trimLeft();
     if (t.startsWith('```') || t.startsWith('~~~')) fence = !fence;
     if (fence) continue;
-    if (_plain(lines[i]) &&
-        _plain(lines[i + 1]) &&
-        !lines[i].endsWith('  ') &&
-        !lines[i].endsWith(r'\')) {
+    if (_plain(lines[i]) && _plain(lines[i + 1]) && !lines[i].endsWith('  ') && !lines[i].endsWith(r'\')) {
       lines[i] = '${lines[i]}  ';
     }
   }
@@ -58,9 +55,14 @@ String fixBlockSeparation(String src) {
   return out.join('\n').replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
 }
 
+/// 图片单独成段：前后的文字挪到新段落（和图片挤在一行时，编辑器会把图缩成很小的一块）
+String imagesOnOwnLine(String markdown) => markdown
+    .replaceAllMapped(RegExp(r'([^\n])[ \t]*(!\[[^\]]*\]\([^)]*\))'), (m) => '${m[1]}\n\n${m[2]}')
+    .replaceAllMapped(RegExp(r'(!\[[^\]]*\]\([^)]*\))[ \t]*([^\n])'), (m) => '${m[1]}\n\n${m[2]}');
+
 Document markdownToDocument(String markdown) {
   if (markdown.trim().isEmpty) return Document();
-  final delta = _mdToDelta.convert(preserveLineBreaks(markdown));
+  final delta = _mdToDelta.convert(preserveLineBreaks(imagesOnOwnLine(markdown)));
   if (delta.isEmpty) return Document();
   // Document 要求最后一个字符是换行
   final last = delta.last;
@@ -70,7 +72,7 @@ Document markdownToDocument(String markdown) {
 
 String documentToMarkdown(Document doc) {
   if (doc.toPlainText().trim().isEmpty) return '';
-  return fixBlockSeparation(_deltaToMd.convert(doc.toDelta()));
+  return fixBlockSeparation(imagesOnOwnLine(_deltaToMd.convert(doc.toDelta())));
 }
 
 QuillController controllerFromMarkdown(String markdown, {bool readOnly = false}) => QuillController(
@@ -174,11 +176,7 @@ class _RichNoteEditorState extends State<RichNoteEditor> {
             color: cs.surfaceContainerHighest.withValues(alpha: 0.6),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: NoteToolbar(
-            controller: widget.controller,
-            compact: widget.compact,
-            extras: widget.toolbarExtras,
-          ),
+          child: NoteToolbar(controller: widget.controller, compact: widget.compact, extras: widget.toolbarExtras),
         ),
         editor,
       ],
@@ -197,13 +195,8 @@ DefaultStyles _noteStyles(BuildContext context) {
     fontFamilyFallback: AppTheme.fontFallback,
     decoration: TextDecoration.none,
   );
-  DefaultTextBlockStyle block(TextStyle style, double top, double bottom) => DefaultTextBlockStyle(
-    style,
-    HorizontalSpacing.zero,
-    VerticalSpacing(top, bottom),
-    VerticalSpacing.zero,
-    null,
-  );
+  DefaultTextBlockStyle block(TextStyle style, double top, double bottom) =>
+      DefaultTextBlockStyle(style, HorizontalSpacing.zero, VerticalSpacing(top, bottom), VerticalSpacing.zero, null);
   final heading = base.copyWith(fontWeight: FontWeight.w700, height: 1.35);
   return DefaultStyles(
     paragraph: block(base, 2, 2),
@@ -215,12 +208,7 @@ DefaultStyles _noteStyles(BuildContext context) {
 
 /// 常用格式按钮：一排可以横向滑动，按钮大、带中文提示，选中时高亮
 class NoteToolbar extends StatelessWidget {
-  const NoteToolbar({
-    super.key,
-    required this.controller,
-    this.compact = false,
-    this.extras = const [],
-  });
+  const NoteToolbar({super.key, required this.controller, this.compact = false, this.extras = const []});
   final QuillController controller;
   final bool compact;
   final List<Widget> extras;
@@ -241,16 +229,8 @@ class NoteToolbar extends StatelessWidget {
 
         final buttons = <Widget>[
           if (!compact) ...[
-            _Btn(
-              icon: Icons.undo_rounded,
-              tip: '撤销',
-              onTap: controller.hasUndo ? controller.undo : null,
-            ),
-            _Btn(
-              icon: Icons.redo_rounded,
-              tip: '重做',
-              onTap: controller.hasRedo ? controller.redo : null,
-            ),
+            _Btn(icon: Icons.undo_rounded, tip: '撤销', onTap: controller.hasUndo ? controller.undo : null),
+            _Btn(icon: Icons.redo_rounded, tip: '重做', onTap: controller.hasRedo ? controller.redo : null),
             const _Sep(),
           ],
           _Btn(
@@ -276,9 +256,8 @@ class NoteToolbar extends StatelessWidget {
             icon: Icons.title_rounded,
             tip: '标题',
             active: header != null,
-            onTap: () => controller.formatSelection(
-              header == null ? Attribute.h2 : Attribute.clone(Attribute.header, null),
-            ),
+            onTap: () =>
+                controller.formatSelection(header == null ? Attribute.h2 : Attribute.clone(Attribute.header, null)),
           ),
           const _Sep(),
           _Btn(
@@ -298,9 +277,7 @@ class NoteToolbar extends StatelessWidget {
             tip: '待办',
             active: list == 'checked' || list == 'unchecked',
             onTap: () => controller.formatSelection(
-              list == 'checked' || list == 'unchecked'
-                  ? Attribute.clone(Attribute.list, null)
-                  : Attribute.unchecked,
+              list == 'checked' || list == 'unchecked' ? Attribute.clone(Attribute.list, null) : Attribute.unchecked,
             ),
           ),
           if (!compact)

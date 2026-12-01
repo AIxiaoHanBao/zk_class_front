@@ -33,4 +33,12 @@ void main() {
     insertImage(c, 'kcfile:7');
     expect(documentToMarkdown(c.document), contains('![](kcfile:7)'));
   });
+
+  test('图片和文字挤在一行时拆开，各自成段', () {
+    expect(imagesOnOwnLine('![](kcfile:1)这一帧很关键'), '![](kcfile:1)\n\n这一帧很关键');
+    expect(imagesOnOwnLine('看这里 ![](kcfile:1)'), '看这里\n\n![](kcfile:1)');
+    expect(imagesOnOwnLine('![](kcfile:1)\n\n说明'), '![](kcfile:1)\n\n说明');
+    final md = roundTrip('![](kcfile:9)这一帧的色块布局很关键');
+    expect(md, '![](kcfile:9)\n\n这一帧的色块布局很关键');
+  });
 }
