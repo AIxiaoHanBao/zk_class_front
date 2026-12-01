@@ -108,13 +108,16 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
                       itemBuilder: (_, i) {
                         final n = items[i];
                         final encourage = n.kind == 'encourage';
+                        final member = n.kind == 'member';
                         return ListTile(
                           leading: CircleAvatar(
                             backgroundColor: (encourage ? cs.tertiary : cs.primary).withValues(
                               alpha: 0.15,
                             ),
                             child: Icon(
-                              encourage
+                              member
+                                  ? Icons.workspace_premium_rounded
+                                  : encourage
                                   ? Icons.favorite_rounded
                                   : (n.level >= 2 ? Icons.alarm_rounded : Icons.schedule_rounded),
                               color: encourage ? cs.tertiary : cs.primary,

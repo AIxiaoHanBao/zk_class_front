@@ -1,5 +1,9 @@
 import { del, get, patch, post, put, putToStorage, request, type Page } from './http'
 import type {
+  MemberDetail,
+  RedeemBatch,
+  RedeemCodeRow,
+  RedeemCreated,
   AiSetting,
   AiTestResult,
   BalanceRow,
@@ -73,6 +77,19 @@ export const billingApi = {
   balances: (params: object) => get<Page<BalanceRow>>('/system/ai-quota/balances', params),
   adjust: (userId: number, delta: number, reason: string) =>
     post(`/system/ai-quota/${userId}/adjust`, { delta, reason }),
+}
+
+export const redeemApi = {
+  batches: (params: object) => get<Page<RedeemBatch>>('/system/redeem-codes/batches', params),
+  codes: (params: object) => get<Page<RedeemCodeRow>>('/system/redeem-codes', params),
+  create: (data: object) => post<RedeemCreated>('/system/redeem-codes', data),
+  voidBatch: (batch_id: string) => post<{ voided: number }>('/system/redeem-codes/void', { batch_id }),
+  voidCodes: (ids: number[]) => post<{ voided: number }>('/system/redeem-codes/void', { ids }),
+  grant: (data: { username: string; plan_id: number; days: number }) =>
+    post<{ username: string; plan: string; expires_at: string | null }>('/system/members/grant', data),
+  member: (username: string) => get<MemberDetail>(`/system/members/${encodeURIComponent(username)}`),
+  extendGrace: (username: string, days: number) =>
+    post<{ purge_at: string }>('/system/members/extend-grace', { username, days }),
 }
 
 export const courseApi = {

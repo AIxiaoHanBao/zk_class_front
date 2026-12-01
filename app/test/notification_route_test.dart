@@ -17,5 +17,6 @@ void main() {
     );
     expect(notificationRoute(_n({'course_id': 8, 'item_id': 20})), '/courses/8/items/20');
     expect(notificationRoute(_n({})), '/plan');
+    expect(notificationRoute(_n({'route': '/me/storage'})), '/me/storage');
   });
 }

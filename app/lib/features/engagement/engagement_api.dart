@@ -195,6 +195,8 @@ final statsProvider = FutureProvider.autoDispose<Json>(
 
 /// 点开通知 / 提醒条后去哪：有专注时长就进专注页，有课时就去学习页，否则去计划
 String notificationRoute(AppNotification n) {
+  final route = n.payload['route'] as String?; // 会员到期、存储超额等通知直接带了页面地址
+  if (route != null && route.startsWith('/')) return route;
   if (n.focusMinutes != null) {
     return Uri(
       path: '/plan/focus',

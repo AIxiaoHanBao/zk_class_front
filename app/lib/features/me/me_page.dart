@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/api_client.dart';
 import '../auth/session.dart';
@@ -64,6 +65,16 @@ class MePage extends ConsumerWidget {
           ]),
           const SizedBox(height: 16),
           _Section('账号', [
+            ListTile(
+              leading: const Icon(Icons.workspace_premium_outlined),
+              title: const Text('会员中心'),
+              subtitle: const Text('兑换会员、存储用量、权益对比'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [Text(me.planName), const Icon(Icons.chevron_right_rounded)],
+              ),
+              onTap: () => context.push('/me/member'),
+            ),
             ListTile(
               leading: const Icon(Icons.auto_awesome_outlined),
               title: const Text('AI 点数'),

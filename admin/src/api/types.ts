@@ -197,3 +197,45 @@ export interface UserCourseRow extends CourseRow {
   owner: { id: number; username: string; nickname: string }
   storage_bytes: number
 }
+
+export interface RedeemBatch {
+  batch_id: string
+  plan: string
+  duration_days: number
+  note: string
+  created_at: string
+  expires_at: string | null
+  total: number
+  used: number
+  void: number
+}
+
+export interface RedeemCodeRow {
+  id: number
+  tail: string
+  plan: string
+  duration_days: number
+  batch_id: string
+  status: 'unused' | 'used' | 'void'
+  expires_at: string | null
+  used_by: string | null
+  used_at: string | null
+}
+
+export interface RedeemCreated {
+  batch_id: string
+  plan: string
+  duration_days: number
+  codes: string[]
+}
+
+export interface MemberDetail {
+  username: string
+  nickname: string
+  plan: { name: string; level: number; storage_quota_bytes: number; monthly_ai_points: number }
+  is_vip: boolean
+  expires_at: string | null
+  days_left: number | null
+  storage: { used_bytes: number; quota_bytes: number; over_quota: boolean }
+  grace: { over_quota_since: string; purge_at: string; days_left: number } | null
+}

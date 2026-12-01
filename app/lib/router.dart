@@ -21,6 +21,8 @@ import 'features/plan/plan_page.dart';
 import 'features/plan/plan_settings_page.dart';
 import 'features/notes/notes_page.dart';
 import 'features/home/home_page.dart';
+import 'features/member/member_page.dart';
+import 'features/member/storage_page.dart';
 import 'features/me/me_page.dart';
 import 'features/shell/app_shell.dart';
 
@@ -88,6 +90,10 @@ final Map<String, List<RouteBase>> appSubRoutes = {
   ],
   '/home': [
     GoRoute(path: 'notifications', builder: (_, _) => const NotificationsPage()),
+  ],
+  '/me': [
+    GoRoute(path: 'member', builder: (_, _) => const MemberPage()),
+    GoRoute(path: 'storage', builder: (_, _) => const StoragePage()),
   ],
   '/plan': [
     // 专注 / 番茄钟：?minutes=&course=&item=&slot=&title=（从提醒「只学 10 分钟」进来时带上）
