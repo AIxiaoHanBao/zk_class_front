@@ -74,7 +74,8 @@ String plainText(String markdown) {
         .replaceFirst(RegExp(r'^[-*+]\s+\[[xX]\]\s+'), '☑ ')
         .replaceFirst(RegExp(r'^[-*+]\s+\[ \]\s+'), '☐ ')
         .replaceFirst(RegExp(r'^[-*+]\s+'), '• ')
-        .replaceAllMapped(RegExp(r'!?\[([^\]]*)\]\([^)]*\)'), (m) => m[1]!)
+        .replaceAll(RegExp(r'!\[[^\]]*\]\([^)]*\)'), '[图片]')
+        .replaceAllMapped(RegExp(r'\[([^\]]*)\]\([^)]*\)'), (m) => m[1]!)
         .replaceAll(RegExp(r'(\*\*|__|~~|`)'), '')
         .replaceAllMapped(RegExp(r'(^|[^\w*])[*_]([^*_\s][^*_]*)[*_]'), (m) => '${m[1]}${m[2]}')
         .replaceAll(RegExp(r'\s{2,}$'), '');

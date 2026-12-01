@@ -6,6 +6,7 @@ import 'package:flutter/material.dart' as legacy;
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/notes/note_images.dart';
 import 'theme.dart';
 
 class AppMarkdown extends StatelessWidget {
@@ -29,6 +30,8 @@ class AppMarkdown extends StatelessWidget {
         data: data,
         selectable: true,
         onTapLink: onTapLink == null ? null : (_, href, _) => onTapLink!(href),
+        // 笔记里的截帧 / 图片（kcfile:文件id 换成下载地址）
+        imageBuilder: (uri, _, _) => NoteImage(src: uri.toString()),
       ),
     );
   }

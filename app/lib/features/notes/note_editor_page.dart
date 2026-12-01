@@ -1,3 +1,4 @@
+import 'note_images.dart';
 import 'dart:async';
 
 import 'package:flutter_quill/flutter_quill.dart' show QuillController;
@@ -197,6 +198,16 @@ class _EditorState extends ConsumerState<_Editor> {
     }
   }
 
+  /// 从相册选图插入笔记（存成我的文件，笔记里只记文件 id，图片地址不会过期）
+  Future<void> _insertImage() async {
+    try {
+      final src = await pickAndUploadImage(ref);
+      if (src != null) insertImage(_q, src);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final canEdit = ref.watch(sessionProvider).value?.hasPerm('app:note:edit') ?? false;
@@ -286,6 +297,7 @@ class _EditorState extends ConsumerState<_Editor> {
                 toolbarExtras: [
                   if (n?.anchorMs != null)
                     ToolbarChip(icon: Icons.add_link_rounded, label: '插入时间点', onTap: _insertTimeLink),
+                  ToolbarChip(icon: Icons.image_outlined, label: '图片', onTap: _insertImage),
                 ],
               ),
           ],

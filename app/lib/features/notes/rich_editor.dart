@@ -2,6 +2,7 @@
 // 存储仍然是 Markdown（AI 笔记、知识库、时间点链接、旧笔记都不用改）：打开时 Markdown → 编辑器，保存时再转回 Markdown。
 // flutter_quill 用的是 package:flutter/material.dart 的 Theme，和 AppMarkdown 一样包一层旧版 Theme 带上内置字体。
 // ignore_for_file: deprecated_member_use
+import 'note_images.dart';
 import 'package:flutter/material.dart' as legacy;
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:markdown/markdown.dart' as md;
@@ -158,6 +159,7 @@ class _RichNoteEditorState extends State<RichNoteEditor> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), // 和标题输入框对齐
           customStyles: _noteStyles(context),
           customLinkPrefixes: const ['t:', 'p:'],
+          embedBuilders: const [NoteImageEmbedBuilder()], // 截帧 / 插入的图片
           onLaunchUrl: widget.onLink,
         ),
       ),

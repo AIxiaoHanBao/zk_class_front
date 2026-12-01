@@ -9,6 +9,7 @@ import 'package:video_player/video_player.dart';
 import '../../core/api_client.dart';
 import '../engagement/engagement_api.dart';
 import '../engagement/seek_tracker.dart';
+import '../notes/note_images.dart';
 import '../review/cards_button.dart';
 import '../notes/rich_editor.dart';
 import 'ai_reports.dart';
@@ -428,9 +429,30 @@ class _LessonState extends ConsumerState<_Lesson> {
     }
   }
 
+  /// 截帧笔记：暂停，服务器截下这一帧，打开快速笔记（图已经放进去），写一句话保存
+  Future<void> _captureFrame() async {
+    final v = _video;
+    if (v == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    await v.pause();
+    final at = _nowMs;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('正在截取画面…'), duration: Duration(seconds: 10)));
+    try {
+      final r = await _client.post<Json>('/files/frames/${widget.courseId}/${_item.id}', {'time_ms': at});
+      messenger.hideCurrentSnackBar();
+      ref.read(fileUrlResolverProvider).remember(r['file_id'] as int, r['url'] as String);
+      await _quickNote(at: at, initial: '![](${r['ref']})\n');
+    } catch (e) {
+      messenger.hideCurrentSnackBar();
+      if (mounted) showError(context, e);
+    }
+  }
+
   /// 快速笔记：半屏弹层，视频继续播放
-  Future<void> _quickNote() async {
-    final at = _video == null ? null : _nowMs;
+  Future<void> _quickNote({int? at, String initial = ''}) async {
+    at ??= _video == null ? null : _nowMs;
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -441,6 +463,7 @@ class _LessonState extends ConsumerState<_Lesson> {
         courseId: widget.courseId,
         itemId: _item.id,
         anchorMs: at,
+        initialMarkdown: initial,
       ),
     );
     if (saved == true) await _reload();
@@ -494,6 +517,17 @@ class _LessonState extends ConsumerState<_Lesson> {
                     ),
                     label: const Text('记笔记'),
                     onPressed: _quickNote,
+                  ),
+                if (canNote)
+                  ActionChip(
+                    avatar: Icon(
+                      Icons.photo_camera_outlined,
+                      color: Theme.of(context).colorScheme.primary,
+                      size: 18,
+                    ),
+                    label: const Text('截帧'),
+                    tooltip: '截下当前画面，配一句话存成笔记',
+                    onPressed: _captureFrame,
                   ),
               ],
             ),
@@ -985,6 +1019,7 @@ class QuickNoteSheet extends ConsumerStatefulWidget {
     required this.itemId,
     this.anchorMs,
     this.anchorPage,
+    this.initialMarkdown = '',
   });
 
   final int courseId;
@@ -992,13 +1027,16 @@ class QuickNoteSheet extends ConsumerStatefulWidget {
   final int? anchorMs;
   final int? anchorPage;
 
+  /// 预先放进去的内容（截帧笔记：截好的图）
+  final String initialMarkdown;
+
   @override
   ConsumerState<QuickNoteSheet> createState() => QuickNoteSheetState();
 }
 
 class QuickNoteSheetState extends ConsumerState<QuickNoteSheet> {
   static const phrases = ['考点', '没懂', '回看', '易错', '例题'];
-  final QuillController _q = controllerFromMarkdown('');
+  late final QuillController _q = controllerFromMarkdown(widget.initialMarkdown);
   late bool _withTime = widget.anchorMs != null || widget.anchorPage != null;
   bool _saving = false;
 
