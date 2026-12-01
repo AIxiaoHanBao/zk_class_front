@@ -10,6 +10,7 @@ import 'features/classes/classes_page.dart';
 import 'features/common/placeholder_page.dart';
 import 'features/kb/kb_pages.dart';
 import 'features/common/splash_page.dart';
+import 'features/courses/ai_reports.dart';
 import 'features/courses/course_detail_page.dart';
 import 'features/courses/courses_page.dart';
 import 'features/courses/lesson_page.dart';
@@ -41,6 +42,10 @@ final Map<String, List<RouteBase>> appSubRoutes = {
       path: ':id',
       builder: (_, s) => CourseDetailPage(id: int.parse(s.pathParameters['id']!)),
       routes: [
+        GoRoute(
+          path: 'focus',
+          builder: (_, s) => FocusPage(courseId: int.parse(s.pathParameters['id']!)),
+        ),
         // 学习页；?t=毫秒 从笔记里的时间链接跳进来
         GoRoute(
           path: 'items/:itemId',

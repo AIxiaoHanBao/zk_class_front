@@ -80,6 +80,12 @@ class _Detail extends ConsumerWidget {
         title: Text(course.title, overflow: TextOverflow.ellipsis),
         actions: [
           if (mine != null)
+            IconButton(
+              tooltip: '侧重点总结',
+              icon: const Icon(Icons.insights_outlined),
+              onPressed: () => context.push('/courses/${course.id}/focus'),
+            ),
+          if (mine != null)
             PopupMenuButton<BoardStatus>(
               tooltip: '看板状态',
               icon: const Icon(Icons.view_kanban_outlined),

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../core/api_client.dart';
+import 'ai_reports.dart';
 import '../../core/theme.dart';
 import '../auth/session.dart';
 import '../notes/notes_api.dart';
@@ -532,6 +533,10 @@ class _LessonState extends ConsumerState<_Lesson> {
             ),
           ],
         ),
+        actions: [
+          if (_item.kind == ItemKind.video || _item.kind == ItemKind.text)
+            AiNoteButton(courseId: widget.courseId, itemId: _item.id),
+        ],
       ),
       floatingActionButton: canNote && _video == null
           ? FloatingActionButton.extended(

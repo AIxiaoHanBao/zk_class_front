@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
+import 'ai_reports.dart';
 import '../auth/session.dart';
 import '../notes/notes_api.dart';
 import 'courses_api.dart';
@@ -427,6 +428,7 @@ class _DocLessonState extends ConsumerState<DocLesson> {
           ],
         ),
         actions: [
+          if (ready) AiNoteButton(courseId: widget.courseId, itemId: _item.id),
           if (ready && !wide && d.outline.isNotEmpty)
             IconButton(
               tooltip: '目录',
