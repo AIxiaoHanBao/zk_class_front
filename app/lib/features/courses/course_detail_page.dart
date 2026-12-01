@@ -81,7 +81,7 @@ class _Detail extends ConsumerWidget {
         actions: [
           if (mine != null)
             IconButton(
-              tooltip: '侧重点总结',
+              tooltip: '学习分析（侧重点、知识图谱）',
               icon: const Icon(Icons.insights_outlined),
               onPressed: () => context.push('/courses/${course.id}/focus'),
             ),

@@ -44,7 +44,10 @@ final Map<String, List<RouteBase>> appSubRoutes = {
       routes: [
         GoRoute(
           path: 'focus',
-          builder: (_, s) => FocusPage(courseId: int.parse(s.pathParameters['id']!)),
+          builder: (_, s) => FocusPage(
+            courseId: int.parse(s.pathParameters['id']!),
+            graph: s.uri.queryParameters['tab'] == 'graph',
+          ),
         ),
         // 学习页；?t=毫秒 从笔记里的时间链接跳进来
         GoRoute(

@@ -8,6 +8,7 @@ import '../../core/api_client.dart';
 import '../../core/markdown.dart';
 import '../auth/session.dart';
 import 'courses_page.dart';
+import 'kg_view.dart';
 
 /// AI 个人笔记（课时）和侧重点总结（课程）。后端在 worker 里生成，这里轮询状态。
 class AiReport {
@@ -49,7 +50,7 @@ class AiReportsApi {
 final aiReportsApiProvider = Provider((ref) => AiReportsApi(ref.watch(apiClientProvider)));
 
 /// 开始生成；没打开「允许 AI 分析」时问用户要不要打开，打开后重试一次。
-Future<AiReport?> _startWithConsent(
+Future<AiReport?> startWithConsent(
   BuildContext context,
   WidgetRef ref,
   Future<AiReport> Function() start,
@@ -77,7 +78,7 @@ Future<AiReport?> _startWithConsent(
 }
 
 /// 轮询直到生成完成；返回最终结果（失败时也返回，由调用方显示原因）。
-Future<AiReport?> _poll(Future<AiReport?> Function() get, bool Function() alive) async {
+Future<AiReport?> pollReport(Future<AiReport?> Function() get, bool Function() alive) async {
   while (alive()) {
     final r = await get();
     if (r == null || !r.busy) return r;
@@ -144,7 +145,7 @@ class AiNoteButton extends ConsumerWidget {
         if (go != true || !context.mounted) return;
       }
       if (last == null || !last.busy) {
-        await _startWithConsent(context, ref, () => api.startLessonNote(courseId, itemId));
+        await startWithConsent(context, ref, () => api.startLessonNote(courseId, itemId));
       }
       if (!context.mounted) return;
       final done = await showDialog<AiReport?>(
@@ -181,7 +182,7 @@ class _ProgressDialogState extends State<_ProgressDialog> {
   void initState() {
     super.initState();
     _tick = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
-    _poll(widget.poll, () => _alive)
+    pollReport(widget.poll, () => _alive)
         .then((r) {
           if (mounted && _alive) Navigator.pop(context, r);
         })
@@ -213,18 +214,52 @@ class _ProgressDialogState extends State<_ProgressDialog> {
   );
 }
 
-// ---------------- 侧重点总结 ----------------
+// ---------------- 学习分析：侧重点总结 + 知识图谱 ----------------
 
-/// 课程的侧重点总结：学习数据统计 + AI 写的总结。
-class FocusPage extends ConsumerStatefulWidget {
-  const FocusPage({super.key, required this.courseId});
+/// 课程的学习分析页：「侧重点」和「知识图谱」两个标签。
+class FocusPage extends StatelessWidget {
+  const FocusPage({super.key, required this.courseId, this.graph = false});
+  final int courseId;
+  final bool graph; // 直接打开知识图谱
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+    length: 2,
+    initialIndex: graph ? 1 : 0,
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('学习分析'),
+        bottom: const TabBar(
+          tabs: [
+            Tab(text: '侧重点'),
+            Tab(text: '知识图谱'),
+          ],
+        ),
+      ),
+      body: TabBarView(
+        physics: const NeverScrollableScrollPhysics(), // 图谱要拖动，不能和左右滑动切换标签抢手势
+        children: [
+          _FocusTab(courseId: courseId),
+          KgView(courseId: courseId),
+        ],
+      ),
+    ),
+  );
+}
+
+/// 侧重点总结：学习数据统计 + AI 写的总结。
+class _FocusTab extends ConsumerStatefulWidget {
+  const _FocusTab({required this.courseId});
   final int courseId;
 
   @override
-  ConsumerState<FocusPage> createState() => _FocusPageState();
+  ConsumerState<_FocusTab> createState() => _FocusTabState();
 }
 
-class _FocusPageState extends ConsumerState<FocusPage> {
+class _FocusTabState extends ConsumerState<_FocusTab> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true; // 切到图谱再切回来不重新加载、不中断轮询
+
   AiReport? _r;
   bool _loading = true;
   Object? _err;
@@ -264,13 +299,13 @@ class _FocusPageState extends ConsumerState<FocusPage> {
   }
 
   Future<void> _follow() async {
-    final r = await _poll(() => _api.focus(widget.courseId), () => _alive);
+    final r = await pollReport(() => _api.focus(widget.courseId), () => _alive);
     if (mounted && r != null) setState(() => _r = r);
   }
 
   Future<void> _generate() async {
     try {
-      final r = await _startWithConsent(context, ref, () => _api.startFocus(widget.courseId));
+      final r = await startWithConsent(context, ref, () => _api.startFocus(widget.courseId));
       if (!mounted) return;
       if (r != null) setState(() => _r = r);
       await _load();
@@ -281,6 +316,7 @@ class _FocusPageState extends ConsumerState<FocusPage> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final theme = Theme.of(context);
     final r = _r;
     final busy = r?.busy ?? false;
@@ -316,6 +352,15 @@ class _FocusPageState extends ConsumerState<FocusPage> {
       body = ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (!busy)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: _generate,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('重新生成'),
+              ),
+            ),
           if (busy)
             const Card(
               child: ListTile(
@@ -346,20 +391,7 @@ class _FocusPageState extends ConsumerState<FocusPage> {
         ],
       );
     }
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('侧重点总结'),
-        actions: [
-          if (r != null && !busy)
-            TextButton.icon(
-              onPressed: _generate,
-              icon: const Icon(Icons.refresh_rounded),
-              label: const Text('重新生成'),
-            ),
-        ],
-      ),
-      body: body,
-    );
+    return body;
   }
 }
 
