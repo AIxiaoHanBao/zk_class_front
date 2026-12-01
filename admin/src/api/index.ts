@@ -1,6 +1,13 @@
 import { del, get, patch, post, put, putToStorage, request, type Page } from './http'
 import type {
+  AiTaskRow,
+  AiTaskSummary,
+  CalendarDay,
+  CalendarOverride,
   CampaignRow,
+  ReminderTemplates,
+  ClassDetail,
+  ClassRow,
   Dashboard,
   PushRow,
   PushStats,
@@ -148,4 +155,29 @@ export const recoApi = {
   preview: (filters: object) => post<{ count: number; known_tags: string[] }>('/system/push-campaigns/preview', filters),
   createCampaign: (data: object) => post<{ id: number; target_count: number }>('/system/push-campaigns', data),
   campaigns: (params: object) => get<Page<CampaignRow>>('/system/push-campaigns', params),
+}
+
+export const aiTaskApi = {
+  list: (params: object) => get<Page<AiTaskRow>>('/system/ai-tasks', params),
+  summary: (days = 7) => get<AiTaskSummary>('/system/ai-tasks/summary', { days }),
+  retry: (items: { kind: string; id: number }[]) =>
+    post<{ retried: number; errors: { kind: string; id: number; message: string }[] }>('/system/ai-tasks/retry', { items }),
+}
+
+export const classApi = {
+  list: (params: object) => get<Page<ClassRow>>('/system/classes', params),
+  detail: (id: number) => get<ClassDetail>(`/system/classes/${id}`),
+  update: (id: number, data: { archived?: boolean; join_open?: boolean }) => patch(`/system/classes/${id}`, data),
+  removeMember: (id: number, userId: number) => del(`/system/classes/${id}/members/${userId}`),
+}
+
+export const settingApi = {
+  reminders: () =>
+    get<{ value: ReminderTemplates; defaults: ReminderTemplates; placeholders: Record<string, string[]> }>('/system/settings/reminders'),
+  saveReminders: (value: ReminderTemplates) =>
+    put<{ value: ReminderTemplates; defaults: ReminderTemplates }>('/system/settings/reminders', { value }),
+  calendar: () => get<{ value: { overrides: CalendarOverride[] } }>('/system/settings/calendar'),
+  saveCalendar: (overrides: CalendarOverride[]) =>
+    put<{ value: { overrides: CalendarOverride[] } }>('/system/settings/calendar', { value: { overrides } }),
+  year: (year: number) => get<{ year: number; supported: boolean; days: CalendarDay[] }>('/system/settings/calendar/year', { year }),
 }

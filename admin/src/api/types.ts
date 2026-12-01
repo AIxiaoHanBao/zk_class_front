@@ -327,3 +327,102 @@ export interface UserProfileData {
   computed_at: string
   pushes: PushRow[]
 }
+
+export interface AiTaskRow {
+  kind: string
+  kind_name: string
+  id: number
+  sub: string
+  status: string
+  stuck: boolean
+  error: string
+  title: string
+  user_id: number | null
+  username: string
+  created_at: string
+  updated_at: string
+}
+
+export interface AiTaskKindStat {
+  name: string
+  ready: number
+  failed: number
+  active: number
+  stuck: number
+  fail_rate: number
+}
+
+export interface AiTaskSummary {
+  days: number
+  by_kind: Record<string, AiTaskKindStat>
+}
+
+export interface ClassRow {
+  id: number
+  name: string
+  description: string
+  owner_id: number
+  owner: string
+  invite_code: string
+  join_open: boolean
+  need_approval: boolean
+  archived: boolean
+  students: number
+  pending: number
+  courses: number
+  assignments: number
+  created_at: string
+}
+
+export interface ClassMemberStat {
+  user_id: number
+  name: string
+  username: string
+  role: string
+  status: string
+  muted: boolean
+  joined_at: string
+  minutes_7d: number
+  last_active: string | null
+  items_done: number
+  submitted: number
+  procrastination: number | null
+}
+
+export interface ClassDetail {
+  id: number
+  name: string
+  description: string
+  owner: string
+  invite_code: string
+  join_open: boolean
+  need_approval: boolean
+  archived: boolean
+  courses: { id: number; title: string }[]
+  total_items: number
+  assignments: number
+  members: ClassMemberStat[]
+}
+
+export interface ReminderTemplates {
+  levels: [number, number]
+  level1_title: string
+  level1_body: string
+  level2_title: string
+  level2_body: string
+  encourage_title: string
+  encourage_idle: string
+  encourage_missed: string
+  encourage_hours: [number, number]
+  default_quiet: [string, string]
+}
+
+export interface CalendarOverride {
+  date: string
+  kind: 'holiday' | 'workday' | 'weekend'
+  name: string
+}
+
+export interface CalendarDay extends CalendarOverride {
+  source: 'law' | 'custom'
+}
