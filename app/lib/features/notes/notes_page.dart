@@ -103,7 +103,7 @@ class _NoteCard extends StatelessWidget {
       if (note.anchorMs != null) formatMs(note.anchorMs!),
       if (note.anchorPage != null) '第 ${note.anchorPage} 页',
     ];
-    final body = note.contentMd.trim().split('\n').skip(note.title.trim().isEmpty ? 1 : 0).join(' ').trim();
+    final body = note.snippet;
     final u = note.updatedAt;
     return Card(
       margin: const EdgeInsets.only(bottom: 10),

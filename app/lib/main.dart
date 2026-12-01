@@ -1,6 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 // Material / Cupertino 的本地化已迁到 material_ui / cupertino_ui，这里只取通用 Widgets 本地化
 import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
+import 'package:flutter_quill/flutter_quill.dart' show FlutterQuillLocalizations;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,6 +34,7 @@ class KcApp extends ConsumerWidget {
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
+        FlutterQuillLocalizations.delegate, // 笔记编辑器（链接菜单等）
       ],
     );
   }

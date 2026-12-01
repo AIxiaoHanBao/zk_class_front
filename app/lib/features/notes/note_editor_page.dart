@@ -1,14 +1,19 @@
+import 'dart:async';
+
+import 'package:flutter_quill/flutter_quill.dart' show QuillController;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
-import '../../core/markdown.dart';
 import '../auth/session.dart';
 import '../courses/courses_page.dart' show showError;
 import 'notes_api.dart';
+import 'rich_editor.dart';
 
-/// 笔记编辑：Markdown 编辑 / 预览。预览里 `[▶ 12:34](t:754)` 这样的时间链接点了跳到视频对应位置。
+/// 笔记编辑：所见即所得（工具栏加粗、标题、列表、待办），存储仍是 Markdown；高级用户可以切到 Markdown 源码。
+/// `[▶ 12:34](t:754)` 这样的时间链接点了跳到视频对应位置，`(p:12)` 翻到教案对应页。
 class NoteEditorPage extends ConsumerWidget {
   const NoteEditorPage({super.key, this.id});
 
@@ -36,8 +41,10 @@ class _Editor extends ConsumerStatefulWidget {
 class _EditorState extends ConsumerState<_Editor> {
   late Note? _note = widget.note;
   late final _title = TextEditingController(text: widget.note?.title);
-  late final _body = TextEditingController(text: widget.note?.contentMd);
-  late bool _preview = widget.note != null && widget.note!.contentMd.isNotEmpty;
+  late final QuillController _q = controllerFromMarkdown(widget.note?.contentMd ?? '');
+  final _src = TextEditingController(); // Markdown 源码模式
+  bool _source = false;
+  StreamSubscription<Object?>? _changes;
   bool _saving = false;
   bool _dirty = false;
 
@@ -45,29 +52,59 @@ class _EditorState extends ConsumerState<_Editor> {
   void initState() {
     super.initState();
     _title.addListener(_markDirty);
-    _body.addListener(_markDirty);
+    _src.addListener(() {
+      if (_source) _markDirty();
+    });
+    _watch();
+  }
+
+  void _watch() {
+    _changes?.cancel();
+    _changes = _q.document.changes.listen((_) => _markDirty());
   }
 
   void _markDirty() {
-    if (!_dirty) setState(() => _dirty = true);
+    if (!_dirty && mounted) setState(() => _dirty = true);
   }
 
   @override
   void dispose() {
+    _changes?.cancel();
     _title.dispose();
-    _body.dispose();
+    _src.dispose();
+    _q.dispose();
     super.dispose();
+  }
+
+  String get _content => _source ? _src.text : documentToMarkdown(_q.document);
+
+  void _setContent(String markdown) {
+    _q.document = markdownToDocument(markdown);
+    _watch();
+    _src.text = markdown;
+  }
+
+  void _toggleSource() {
+    setState(() {
+      if (_source) {
+        _setContent(_src.text);
+      } else {
+        _src.text = documentToMarkdown(_q.document);
+      }
+      _source = !_source;
+    });
   }
 
   NotesApi get _api => ref.read(notesApiProvider);
 
   Future<bool> _save() async {
-    if (_body.text.trim().isEmpty && _title.text.trim().isEmpty) return true;
+    final content = _content;
+    if (content.trim().isEmpty && _title.text.trim().isEmpty) return true;
     setState(() => _saving = true);
     try {
       final n = _note == null
-          ? await _api.create(title: _title.text.trim(), content: _body.text)
-          : await _api.save(_note!, title: _title.text.trim(), content: _body.text);
+          ? await _api.create(title: _title.text.trim(), content: content)
+          : await _api.save(_note!, title: _title.text.trim(), content: content);
       setState(() {
         _note = n;
         _dirty = false;
@@ -110,7 +147,7 @@ class _EditorState extends ConsumerState<_Editor> {
     setState(() {
       _note = latest;
       _title.text = latest.title;
-      _body.text = latest.contentMd;
+      _setContent(latest.contentMd);
       _dirty = false;
     });
     return true;
@@ -141,15 +178,15 @@ class _EditorState extends ConsumerState<_Editor> {
   void _insertTimeLink() {
     final ms = _note?.anchorMs;
     if (ms == null) return;
-    final link = '[▶ ${formatMs(ms)}](t:${ms ~/ 1000})';
-    final sel = _body.selection;
-    final pos = sel.isValid ? sel.start : _body.text.length;
-    _body.text = _body.text.replaceRange(pos, sel.isValid ? sel.end : pos, link);
-    _body.selection = TextSelection.collapsed(offset: pos + link.length);
+    insertLink(_q, '▶ ${formatMs(ms)}', 't:${ms ~/ 1000}');
   }
 
   void _onLink(String? href) {
     if (href == null) return;
+    if (href.startsWith('http')) {
+      launchUrl(Uri.parse(href));
+      return;
+    }
     final n = _note;
     if (n?.courseId == null || n?.itemId == null) return;
     final lesson = '/courses/${n!.courseId}/items/${n.itemId}';
@@ -165,6 +202,7 @@ class _EditorState extends ConsumerState<_Editor> {
     final canEdit = ref.watch(sessionProvider).value?.hasPerm('app:note:edit') ?? false;
     final n = _note;
     final theme = Theme.of(context);
+    _q.readOnly = !canEdit;
     return PopScope(
       canPop: !_dirty,
       onPopInvokedWithResult: (didPop, _) async {
@@ -177,12 +215,17 @@ class _EditorState extends ConsumerState<_Editor> {
         appBar: AppBar(
           title: Text(n == null ? '新建笔记' : '笔记'),
           actions: [
-            IconButton(
-              tooltip: _preview ? '编辑' : '预览',
-              icon: Icon(_preview ? Icons.edit_outlined : Icons.visibility_outlined),
-              onPressed: () => setState(() => _preview = !_preview),
-            ),
-            if (canEdit && n != null) IconButton(tooltip: '删除', icon: const Icon(Icons.delete_outline), onPressed: _delete),
+            if (canEdit)
+              PopupMenuButton<String>(
+                onSelected: (v) {
+                  if (v == 'source') _toggleSource();
+                  if (v == 'delete') _delete();
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(value: 'source', child: Text(_source ? '回到排版编辑' : 'Markdown 源码（高级）')),
+                  if (n != null) const PopupMenuItem(value: 'delete', child: Text('删除笔记')),
+                ],
+              ),
             if (canEdit)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
@@ -216,35 +259,35 @@ class _EditorState extends ConsumerState<_Editor> {
                     label: Text('跳到 ${formatMs(n.anchorMs!)}'),
                     onPressed: () => context.push('/courses/${n.courseId}/items/${n.itemId}?t=${n.anchorMs}'),
                   ),
-                if (!_preview && n.anchorMs != null && canEdit)
-                  ActionChip(
-                    avatar: const Icon(Icons.add_link_rounded, size: 16),
-                    label: const Text('插入时间链接'),
-                    onPressed: _insertTimeLink,
-                  ),
               ]),
             const SizedBox(height: 8),
-            if (_preview) ...[
-              if (_title.text.trim().isNotEmpty) Text(_title.text.trim(), style: theme.textTheme.headlineSmall),
-              const SizedBox(height: 8),
-              AppMarkdown(data: _body.text.isEmpty ? '_（空）_' : _body.text, onTapLink: _onLink),
-            ] else ...[
+            TextField(
+              controller: _title,
+              readOnly: !canEdit,
+              style: theme.textTheme.titleLarge,
+              decoration: const InputDecoration(hintText: '标题（可选）', filled: false, border: InputBorder.none),
+            ),
+            if (_source)
               TextField(
-                controller: _title,
-                readOnly: !canEdit,
-                style: theme.textTheme.titleLarge,
-                decoration: const InputDecoration(hintText: '标题（可选）', filled: false, border: InputBorder.none),
-              ),
-              TextField(
-                controller: _body,
-                readOnly: !canEdit,
-                autofocus: n == null,
+                controller: _src,
                 minLines: 12,
                 maxLines: null,
                 keyboardType: TextInputType.multiline,
-                decoration: const InputDecoration(hintText: '写点什么…支持 Markdown，如 # 标题、- 列表、**加粗**'),
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 14),
+                decoration: const InputDecoration(hintText: 'Markdown：# 标题、- 列表、**加粗**、- [ ] 待办'),
+              )
+            else
+              RichNoteEditor(
+                controller: _q,
+                autofocus: n == null,
+                minHeight: 320,
+                placeholder: canEdit ? '写点什么…可以用上面的按钮加粗、列表、待办' : '（空）',
+                onLink: _onLink,
+                toolbarExtras: [
+                  if (n?.anchorMs != null)
+                    ToolbarChip(icon: Icons.add_link_rounded, label: '插入时间点', onTap: _insertTimeLink),
+                ],
               ),
-            ],
           ],
         ),
       ),

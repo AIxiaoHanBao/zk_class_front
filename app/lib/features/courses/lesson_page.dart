@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_quill/flutter_quill.dart' show Attribute, QuillController;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +8,7 @@ import 'package:video_player/video_player.dart';
 
 import '../../core/api_client.dart';
 import '../engagement/engagement_api.dart';
+import '../notes/rich_editor.dart';
 import 'ai_reports.dart';
 import '../../core/theme.dart';
 import '../auth/session.dart';
@@ -957,30 +959,35 @@ class QuickNoteSheet extends ConsumerStatefulWidget {
 
 class QuickNoteSheetState extends ConsumerState<QuickNoteSheet> {
   static const phrases = ['考点', '没懂', '回看', '易错', '例题'];
-  final _ctl = TextEditingController();
+  final QuillController _q = controllerFromMarkdown('');
   late bool _withTime = widget.anchorMs != null || widget.anchorPage != null;
   bool _saving = false;
 
   @override
   void dispose() {
-    _ctl.dispose();
+    _q.dispose();
     super.dispose();
   }
 
+  /// 常用词：加粗插入到光标处，如 **【考点】**
   void _insert(String p) {
-    final t = _ctl.text;
-    _ctl.text = t.isEmpty ? '【$p】' : '$t【$p】';
-    _ctl.selection = TextSelection.collapsed(offset: _ctl.text.length);
+    final sel = _q.selection;
+    final at = sel.isValid ? sel.start : _q.document.length - 1;
+    final word = '【$p】';
+    _q.replaceText(at, sel.isValid ? sel.end - sel.start : 0, '$word ', TextSelection.collapsed(offset: at + word.length + 1));
+    _q.formatText(at, word.length, Attribute.bold);
+    _q.formatText(at + word.length, 1, Attribute.clone(Attribute.bold, null));
   }
 
   Future<void> _save() async {
-    if (_ctl.text.trim().isEmpty) return;
+    final content = documentToMarkdown(_q.document);
+    if (content.trim().isEmpty) return;
     setState(() => _saving = true);
     try {
       await ref
           .read(notesApiProvider)
           .create(
-            content: _ctl.text.trim(),
+            content: content,
             courseId: widget.courseId,
             itemId: widget.itemId,
             anchorMs: _withTime ? widget.anchorMs : null,
@@ -1036,14 +1043,13 @@ class QuickNoteSheetState extends ConsumerState<QuickNoteSheet> {
             ],
           ),
           const SizedBox(height: 8),
-          TextField(
-            controller: _ctl,
+          RichNoteEditor(
+            controller: _q,
+            compact: true,
             autofocus: true,
-            minLines: 3,
-            maxLines: 8,
-            decoration: const InputDecoration(
-              hintText: '记下来，视频不会暂停（支持 Markdown）',
-            ),
+            minHeight: 90,
+            maxHeight: 220,
+            placeholder: '记下来，视频不会暂停',
           ),
           const SizedBox(height: 12),
           FilledButton(

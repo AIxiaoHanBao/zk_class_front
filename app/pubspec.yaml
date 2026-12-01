@@ -24,6 +24,9 @@ dependencies:
   flutter_markdown_plus: ^1.0.12
   web_socket_channel: ^3.0.3
   flutter_timezone: ^5.1.1
+  flutter_quill: ^11.6.0
+  markdown_quill: ^4.3.0
+  markdown: ^7.3.1
 
 dev_dependencies:
   flutter_test:

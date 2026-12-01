@@ -52,9 +52,35 @@ class Note {
   /// 列表里显示的标题：有标题用标题，没有就用正文第一行
   String get displayTitle {
     if (title.trim().isNotEmpty) return title.trim();
-    final first = contentMd.trim().split('\n').first.replaceFirst(RegExp(r'^#+\s*'), '');
+    final first = plainText(contentMd.trim().split('\n').first);
     return first.isEmpty ? '无标题笔记' : first;
   }
+
+  /// 列表里的摘要：去掉 Markdown 符号
+  String get snippet => plainText(
+    contentMd.trim().split('\n').skip(title.trim().isEmpty ? 1 : 0).join('\n'),
+  ).replaceAll('\n', ' ');
+}
+
+/// Markdown → 给人看的纯文本（列表标题、摘要用）：链接只留文字，去掉加粗、标题等符号，待办显示成 ☐ / ☑
+String plainText(String markdown) {
+  final lines = <String>[];
+  for (var line in markdown.split('\n')) {
+    line = line.trim();
+    if (line.isEmpty || line.startsWith('```')) continue;
+    line = line
+        .replaceFirst(RegExp(r'^#{1,6}\s+'), '')
+        .replaceFirst(RegExp(r'^>\s?'), '')
+        .replaceFirst(RegExp(r'^[-*+]\s+\[[xX]\]\s+'), '☑ ')
+        .replaceFirst(RegExp(r'^[-*+]\s+\[ \]\s+'), '☐ ')
+        .replaceFirst(RegExp(r'^[-*+]\s+'), '• ')
+        .replaceAllMapped(RegExp(r'!?\[([^\]]*)\]\([^)]*\)'), (m) => m[1]!)
+        .replaceAll(RegExp(r'(\*\*|__|~~|`)'), '')
+        .replaceAllMapped(RegExp(r'(^|[^\w*])[*_]([^*_\s][^*_]*)[*_]'), (m) => '${m[1]}${m[2]}')
+        .replaceAll(RegExp(r'\s{2,}$'), '');
+    lines.add(line);
+  }
+  return lines.join('\n').trim();
 }
 
 /// 同步冲突：别的设备已经改过，latest 是服务器上的最新版本
