@@ -80,7 +80,7 @@ $$
   });
 
   test('代码块里的 \$ 不当公式', () {
-    const src = "```\necho \$HOME \$PATH\n```";
+    const src = '```\necho \$HOME \$PATH\n```';
     expect(roundTrip(src), contains(r'echo $HOME $PATH'));
   });
 }
