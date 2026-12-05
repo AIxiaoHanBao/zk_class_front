@@ -75,6 +75,11 @@ class PlanData {
   List<String> get warnings => [
     for (final w in summary['warnings'] as List? ?? const []) w as String,
   ];
+
+  /// 简单排法会误期、优化排法让它们按时学完的课
+  List<String> get rescued => [
+    for (final w in summary['rescued'] as List? ?? const []) w as String,
+  ];
 }
 
 String ymd(DateTime d) =>

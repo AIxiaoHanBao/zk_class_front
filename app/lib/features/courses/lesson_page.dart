@@ -6,7 +6,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../core/app_fab.dart';
 import '../../core/api_client.dart';
+import '../../core/ui.dart';
+import '../engagement/ai_tasks_page.dart';
 import '../engagement/engagement_api.dart';
 import '../engagement/seek_tracker.dart';
 import '../notes/note_images.dart';
@@ -387,6 +390,7 @@ class _LessonState extends ConsumerState<_Lesson> {
   Future<void> _regenerateChapters() async {
     try {
       await ref.read(apiClientProvider).post<Json>('$_base/chapters');
+      ref.read(aiTasksVersionProvider.notifier).bump();
       await _loadSubtitles();
     } catch (e) {
       if (mounted) showError(context, e);
@@ -524,44 +528,60 @@ class _LessonState extends ConsumerState<_Lesson> {
           : (_subs!.busy ? 'busy' : (_caption.isOff ? 'off' : 'on')),
       onSubtitle: _openSubtitleSheet,
     );
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cs = Theme.of(context).colorScheme;
     final actions = _video == null
         ? const SizedBox.shrink()
-        : Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
+        : Container(
+            margin: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            decoration: BoxDecoration(
+              color: cs.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.borderOf(context)),
+            ),
+            // 全部 5 个高频操作平分一行展示，手机端也无需左右滑动
+            child: Row(
               children: [
-                for (final k in [
-                  MarkerKind.key,
-                  MarkerKind.question,
-                  MarkerKind.review,
-                ])
-                  ActionChip(
-                    avatar: Icon(k.icon, color: k.color, size: 18),
-                    label: Text(k.label),
-                    onPressed: () => _addMarker(k),
+                for (final k in [MarkerKind.key, MarkerKind.question, MarkerKind.review])
+                  Expanded(
+                    child: _ActionTile(
+                      icon: k.icon,
+                      label: k.label,
+                      color: k.color,
+                      dark: isDark,
+                      onTap: () {
+                        hapticTap();
+                        _addMarker(k);
+                      },
+                    ),
                   ),
                 if (canNote)
-                  ActionChip(
-                    avatar: Icon(
-                      Icons.edit_note_rounded,
-                      color: Theme.of(context).colorScheme.primary,
-                      size: 18,
+                  Expanded(
+                    child: _ActionTile(
+                      icon: Icons.edit_note_rounded,
+                      label: '记笔记',
+                      color: AppColors.indigo,
+                      dark: isDark,
+                      onTap: () {
+                        hapticTap();
+                        _quickNote();
+                      },
                     ),
-                    label: const Text('记笔记'),
-                    onPressed: _quickNote,
                   ),
                 if (canNote)
-                  ActionChip(
-                    avatar: Icon(
-                      Icons.photo_camera_outlined,
-                      color: Theme.of(context).colorScheme.primary,
-                      size: 18,
+                  Expanded(
+                    child: _ActionTile(
+                      icon: Icons.photo_camera_outlined,
+                      label: '截帧',
+                      color: AppColors.aiColorOf(context),
+                      dark: isDark,
+                      tooltip: '截下当前画面，配一句话存成笔记',
+                      onTap: () {
+                        hapticTap();
+                        _captureFrame();
+                      },
                     ),
-                    label: const Text('截帧'),
-                    tooltip: '截下当前画面，配一句话存成笔记',
-                    onPressed: _captureFrame,
                   ),
               ],
             ),
@@ -616,15 +636,26 @@ class _LessonState extends ConsumerState<_Lesson> {
         ),
     ];
     final Widget timeline = tabs.length == 1
-        ? markersPanel
+        ? ClipRect(child: markersPanel)
         : DefaultTabController(
             key: ValueKey(tabs.length), // 标签数量变化时重建，避免控制器长度不一致
             length: tabs.length,
             child: Column(
               children: [
-                TabBar(tabs: [for (final t in tabs) Tab(text: t.$1)]),
+                Material(
+                  color: cs.surface,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TabBar(tabs: [for (final t in tabs) Tab(text: t.$1)]),
+                      Divider(height: 1, color: AppColors.borderOf(context)),
+                    ],
+                  ),
+                ),
                 Expanded(
-                  child: TabBarView(children: [for (final t in tabs) t.$2]),
+                  child: ClipRect(
+                    child: TabBarView(children: [for (final t in tabs) t.$2]),
+                  ),
                 ),
               ],
             ),
@@ -632,14 +663,30 @@ class _LessonState extends ConsumerState<_Lesson> {
 
     return Scaffold(
       appBar: AppBar(
+        titleSpacing: 4,
         title: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(_item.title, overflow: TextOverflow.ellipsis),
+            Text(
+              _item.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w700,
+                height: 1.25,
+                color: isDark ? Colors.white : AppColors.navy,
+              ),
+            ),
             Text(
               widget.initial.courseTitle,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.outline,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                height: 1.25,
+                color: cs.outline,
               ),
             ),
           ],
@@ -663,10 +710,10 @@ class _LessonState extends ConsumerState<_Lesson> {
         ],
       ),
       floatingActionButton: canNote && _video == null
-          ? FloatingActionButton.extended(
+          ? AppFab(
               onPressed: _quickNote,
               icon: const Icon(Icons.edit_note_rounded),
-              label: const Text('记笔记'),
+              label: '记笔记',
             )
           : null,
       body: wide
@@ -1179,5 +1226,63 @@ class QuickNoteSheetState extends ConsumerState<QuickNoteSheet> {
         ],
       ),
     );
+  }
+}
+
+
+/// 视频下方的操作按钮：5 项平分一行，图标在上、文字在下，缩放自适应避免截断
+class _ActionTile extends StatelessWidget {
+  const _ActionTile({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.dark,
+    required this.onTap,
+    this.tooltip,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final bool dark;
+  final VoidCallback onTap;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final tile = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2.5),
+      child: Material(
+        color: color.withValues(alpha: dark ? 0.16 : 0.08),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(11),
+          side: BorderSide(color: color.withValues(alpha: dark ? 0.30 : 0.22)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6.5),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: color, size: 18),
+                const SizedBox(height: 2.5),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(color: color, fontSize: 11.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    return tooltip == null ? tile : Tooltip(message: tooltip!, child: tile);
   }
 }

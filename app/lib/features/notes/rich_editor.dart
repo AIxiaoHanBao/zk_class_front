@@ -9,6 +9,7 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:markdown_quill/markdown_quill.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/math_markdown.dart';
 import '../../core/theme.dart';
 
 // ---------------- Markdown ⇄ 编辑器 ----------------
@@ -62,7 +63,7 @@ String imagesOnOwnLine(String markdown) => markdown
 
 Document markdownToDocument(String markdown) {
   if (markdown.trim().isEmpty) return Document();
-  final delta = _mdToDelta.convert(preserveLineBreaks(imagesOnOwnLine(markdown)));
+  final delta = _mdToDelta.convert(preserveLineBreaks(imagesOnOwnLine(protectMath(markdown))));
   if (delta.isEmpty) return Document();
   // Document 要求最后一个字符是换行
   final last = delta.last;
@@ -72,7 +73,7 @@ Document markdownToDocument(String markdown) {
 
 String documentToMarkdown(Document doc) {
   if (doc.toPlainText().trim().isEmpty) return '';
-  return fixBlockSeparation(imagesOnOwnLine(_deltaToMd.convert(doc.toDelta())));
+  return restoreMath(fixBlockSeparation(imagesOnOwnLine(_deltaToMd.convert(doc.toDelta()))));
 }
 
 QuillController controllerFromMarkdown(String markdown, {bool readOnly = false}) => QuillController(

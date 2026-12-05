@@ -2,8 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/app_fab.dart';
 import '../../core/api_client.dart';
 import '../../core/theme.dart';
+import '../../core/ui.dart';
 import '../auth/session.dart';
 import '../courses/courses_page.dart' show showError;
 import 'classes_api.dart';
@@ -24,36 +26,29 @@ class ClassesPage extends ConsumerWidget {
           textCapitalization: TextCapitalization.characters,
           maxLength: 6,
           decoration: const InputDecoration(
-            hintText: '输入老师给的 6 位邀请码',
+            hintText: '输入老师提供的 6 位邀请码',
+            prefixIcon: Icon(Icons.vpn_key_outlined),
             counterText: '',
           ),
           onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, ctl.text.trim()),
-            child: const Text('加入'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, ctl.text.trim()), child: const Text('立即加入')),
         ],
       ),
     );
     if (code == null || code.isEmpty || !context.mounted) return;
     try {
       final c = ClassInfo(
-        await ref.read(apiClientProvider).post<Json>('/classes/join', {
-          'code': code,
-        }),
+        await ref.read(apiClientProvider).post<Json>('/classes/join', {'code': code}),
       );
       ref.invalidate(myClassesProvider);
       if (!context.mounted) return;
       if (c.pending) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('已申请加入「${c.name}」，等老师审核')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('已申请加入「${c.name}」，等待老师审核')),
+        );
       } else {
         context.push('/classes/${c.id}');
       }
@@ -76,9 +71,7 @@ class ClassesPage extends ConsumerWidget {
               TextField(
                 controller: name,
                 autofocus: true,
-                decoration: const InputDecoration(
-                  hintText: '班级名称，如「高一(3)班 数学」',
-                ),
+                decoration: const InputDecoration(hintText: '班级名称，如「高一(3)班 数学」'),
               ),
               const SizedBox(height: 12),
               TextField(
@@ -87,6 +80,7 @@ class ClassesPage extends ConsumerWidget {
                 maxLines: 4,
                 decoration: const InputDecoration(hintText: '班级简介（可选）'),
               ),
+              const SizedBox(height: 4),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('加入需要我审核'),
@@ -96,11 +90,8 @@ class ClassesPage extends ConsumerWidget {
             ],
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('取消'),
-            ),
-            TextButton(
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+            FilledButton(
               onPressed: () => Navigator.pop(ctx, name.text.trim().isNotEmpty),
               child: const Text('创建'),
             ),
@@ -130,60 +121,86 @@ class ClassesPage extends ConsumerWidget {
     final canCreate = me?.hasPerm('app:class:create') ?? false;
     final canJoin = me?.hasPerm('app:class:join') ?? false;
     final async = ref.watch(myClassesProvider);
-    final scheme = Theme.of(context).colorScheme;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('我的班级'),
         actions: [
           if (canJoin && canCreate)
-            IconButton(
-              tooltip: '加入班级',
-              icon: const Icon(Icons.group_add_outlined),
-              onPressed: () => _join(context, ref),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: TextButton.icon(
+                icon: const Icon(Icons.group_add_outlined, size: 18),
+                label: const Text('加入班级'),
+                onPressed: () => _join(context, ref),
+              ),
             ),
         ],
       ),
       floatingActionButton: canCreate
-          ? FloatingActionButton.extended(
-              onPressed: () => _create(context, ref),
+          ? AppFab(
+              onPressed: () {
+                hapticTap();
+                _create(context, ref);
+              },
               icon: const Icon(Icons.add_rounded),
-              label: const Text('创建班级'),
+              label: '创建班级',
             )
           : canJoin
-          ? FloatingActionButton.extended(
-              onPressed: () => _join(context, ref),
-              icon: const Icon(Icons.group_add_rounded),
-              label: const Text('加入班级'),
-            )
-          : null,
+              ? AppFab(
+                  onPressed: () {
+                    hapticTap();
+                    _join(context, ref);
+                  },
+                  icon: const Icon(Icons.group_add_rounded),
+                  label: '加入班级',
+                )
+              : null,
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(myClassesProvider.future),
         child: async.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) =>
-              Center(child: Text(e is ApiException ? e.message : '$e')),
+          error: (e, _) => ErrorStateView(
+            message: e is ApiException ? e.message : '$e',
+            onRetry: () => ref.invalidate(myClassesProvider),
+          ),
           data: (list) => list.isEmpty
               ? ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
                   children: [
-                    const SizedBox(height: 120),
-                    Icon(
-                      Icons.groups_outlined,
-                      size: 56,
-                      color: scheme.primary.withValues(alpha: 0.6),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      canCreate
-                          ? '还没有班级，点右下角创建一个，把邀请码发给学生'
-                          : '还没有加入班级\n向老师要 6 位邀请码，点右下角加入',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: scheme.outline),
+                    EmptyStateView(
+                      icon: Icons.groups_outlined,
+                      color: AppColors.warning,
+                      title: '还没有加入任何班级',
+                      message: canCreate
+                          ? '创建一个教学班级，生成 6 位邀请码即可邀请学生加入，集中布置课件、群聊与批改作业'
+                          : '向老师获取 6 位班级邀请码，一键加入并同步班级课程、群聊与作业提醒',
+                      action: canCreate
+                          ? FilledButton.icon(
+                              onPressed: () => _create(context, ref),
+                              icon: const Icon(Icons.add_rounded),
+                              label: const Text('创建班级'),
+                            )
+                          : (canJoin
+                              ? FilledButton.icon(
+                                  onPressed: () => _join(context, ref),
+                                  icon: const Icon(Icons.group_add_rounded),
+                                  label: const Text('输入邀请码加入'),
+                                )
+                              : null),
                     ),
                   ],
                 )
               : ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-                  children: [for (final c in list) _ClassCard(info: c)],
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 108),
+                  children: [
+                    PageContent(
+                      maxWidth: 1080,
+                      child: ResponsiveCards(
+                        children: [for (final c in list) _ClassCard(info: c)],
+                      ),
+                    ),
+                  ],
                 ),
         ),
       ),
@@ -199,28 +216,24 @@ class _ClassCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: info.pending
-            ? () => ScaffoldMessenger.of(
-                context,
-              ).showSnackBar(const SnackBar(content: Text('还在等老师审核')))
-            : () => context.push('/classes/${info.id}'),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
+    return SoftCard(
+      padding: const EdgeInsets.all(16),
+      onTap: info.pending
+          ? () => ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('入班申请仍在等待老师审核')),
+              )
+          : () => context.push('/classes/${info.id}'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  gradient: AppColors.brandGradient,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                alignment: Alignment.center,
-                child: const Icon(Icons.groups_rounded, color: Colors.white),
+              IconBadge(
+                icon: info.isTeacher ? Icons.co_present_rounded : Icons.groups_rounded,
+                gradient: AppColors.brandGradient,
+                boxSize: 50,
+                size: 24,
+                radius: 15,
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -233,58 +246,67 @@ class _ClassCard extends StatelessWidget {
                           child: Text(
                             info.name,
                             style: theme.textTheme.titleMedium,
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        if (info.isTeacher) _Tag('我是老师', scheme.primary),
-                        if (info.pending) _Tag('审核中', scheme.outline),
-                        if (info.archived) _Tag('已归档', scheme.outline),
+                        const SizedBox(width: 6),
+                        if (info.isTeacher) StatusPill('教师', color: scheme.primary),
+                        if (info.pending) const StatusPill('审核中', color: AppColors.warning),
+                        if (info.archived) StatusPill('已归档', color: scheme.outline),
                       ],
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      [
-                        if (info.teacherName != null && !info.isTeacher)
-                          '${info.teacherName}',
-                        '${info.studentCount} 名学生',
-                      ].join(' · '),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.outline,
-                      ),
+                    const SizedBox(height: 5),
+                    Row(
+                      children: [
+                        Icon(Icons.people_outline_rounded, size: 14, color: scheme.outline),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            [
+                              if (info.teacherName != null && !info.isTeacher) '${info.teacherName} 老师',
+                              '${info.studentCount} 名学生',
+                            ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(color: scheme.outline),
+                          ),
+                        ),
+                      ],
                     ),
-                    if (info.announcement.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        '📢 ${info.announcement}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
                   ],
                 ),
               ),
+              Icon(Icons.chevron_right_rounded, color: scheme.outline),
             ],
           ),
-        ),
+          if (info.announcement.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.softSurfaceOf(context),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.campaign_rounded, size: 16, color: AppColors.warning),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      info.announcement,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
-}
-
-class _Tag extends StatelessWidget {
-  const _Tag(this.text, this.color);
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(left: 6),
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.12),
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: Text(text, style: TextStyle(fontSize: 12, color: color)),
-  );
 }

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/app_fab.dart';
 import '../../core/api_client.dart';
 import '../engagement/engagement_api.dart';
 import 'ai_reports.dart';
@@ -465,10 +466,10 @@ class _DocLessonState extends ConsumerState<DocLesson> {
         ],
       ),
       floatingActionButton: canNote && ready
-          ? FloatingActionButton.extended(
+          ? AppFab(
               onPressed: _quickNote,
               icon: const Icon(Icons.edit_note_rounded),
-              label: Text('第 $_page 页记笔记'),
+              label: '第 $_page 页记笔记',
             )
           : null,
       body: body,
@@ -485,7 +486,12 @@ class _DocLessonState extends ConsumerState<DocLesson> {
           children: [
             InteractiveViewer(
               maxScale: 5,
-              child: Center(child: Image.network(url)),
+              child: Center(
+                child: Image.network(
+                  url,
+                  errorBuilder: (_, _, _) => const Text('图片加载失败', style: TextStyle(color: Colors.white70)),
+                ),
+              ),
             ),
             Positioned(
               top: 8,
@@ -527,7 +533,10 @@ class _OutlineList extends StatelessWidget {
           child: Text('目录', style: Theme.of(context).textTheme.titleSmall),
         ),
         for (final (i, o) in outline.indexed)
-          ListTile(
+          Material(
+              // 选中的底色画在自己这层上：滚出列表时跟着被裁掉，不会盖到外面
+              type: MaterialType.transparency,
+              child: ListTile(
             dense: true,
             selected: i == active,
             selectedTileColor: scheme.primaryContainer.withValues(alpha: 0.35),
@@ -549,6 +558,7 @@ class _OutlineList extends StatelessWidget {
             ),
             onTap: () => onTap(o.page),
           ),
+            ),
       ],
     );
   }
@@ -654,7 +664,7 @@ class _ImageLessonState extends ConsumerState<ImageLesson> {
       appBar: AppBar(title: Text(widget.initial.item.title)),
       backgroundColor: Colors.black,
       floatingActionButton: canNote
-          ? FloatingActionButton.extended(
+          ? AppFab(
               onPressed: () => showModalBottomSheet<bool>(
                 context: context,
                 isScrollControlled: true,
@@ -666,7 +676,7 @@ class _ImageLessonState extends ConsumerState<ImageLesson> {
                 ),
               ),
               icon: const Icon(Icons.edit_note_rounded),
-              label: const Text('记笔记'),
+              label: '记笔记',
             )
           : null,
       body: url == null
@@ -678,7 +688,12 @@ class _ImageLessonState extends ConsumerState<ImageLesson> {
             )
           : InteractiveViewer(
               maxScale: 6,
-              child: Center(child: Image.network(url)),
+              child: Center(
+                child: Image.network(
+                  url,
+                  errorBuilder: (_, _, _) => const Text('图片加载失败', style: TextStyle(color: Colors.white70)),
+                ),
+              ),
             ),
     );
   }

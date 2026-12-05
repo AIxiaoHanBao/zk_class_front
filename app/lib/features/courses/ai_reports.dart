@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api_client.dart';
 import '../../core/markdown.dart';
 import '../auth/session.dart';
+import '../engagement/ai_tasks_page.dart';
 import 'courses_page.dart';
 import 'kg_view.dart';
 
@@ -56,12 +57,14 @@ Future<AiReport?> startWithConsent(
   Future<AiReport> Function() start,
 ) async {
   try {
-    return await withAiConsent(
+    final res = await withAiConsent(
       context,
       ref,
       start,
       reason: 'AI 需要读取你在这门课里的标记、笔记和学习进度才能生成。',
     );
+    if (res != null) ref.read(aiTasksVersionProvider.notifier).bump();
+    return res;
   } on ApiException catch (e) {
     if (e.code == 4095) return null; // 已经在生成，接着轮询
     rethrow;
@@ -231,13 +234,23 @@ class ProgressDialogState extends State<ProgressDialog> {
         const SizedBox(width: 16),
         Expanded(
           child: Text(
-            '已用 ${_sw.elapsed.inSeconds} 秒。长视频可能要几分钟，可以先关掉，'
-            '${widget.hint ?? '生成好后再点「AI 笔记」查看。'}',
+            '已用 ${_sw.elapsed.inSeconds} 秒。长视频可能要几分钟，可以先切到后台，'
+            '随时在「AI 任务中心」查看是否完成或重新发送。'
+            '${widget.hint != null ? '\n${widget.hint}' : ''}',
           ),
         ),
       ],
     ),
-    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('后台生成'))],
+    actions: [
+      TextButton(
+        onPressed: () {
+          Navigator.pop(context);
+          context.push('/home/ai-tasks');
+        },
+        child: const Text('查看任务中心'),
+      ),
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('后台生成')),
+    ],
   );
 }
 

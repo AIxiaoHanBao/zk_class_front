@@ -7,6 +7,7 @@ import 'features/offline/offline_page.dart';
 import 'features/review/cards_page.dart';
 import 'features/review/review_page.dart';
 import 'features/auth/login_page.dart';
+import 'features/auth/password_page.dart';
 import 'features/auth/session.dart';
 import 'features/classes/assignment_page.dart';
 import 'features/classes/class_detail_page.dart';
@@ -14,6 +15,7 @@ import 'features/classes/classes_page.dart';
 import 'features/kb/kb_pages.dart';
 import 'features/common/splash_page.dart';
 import 'features/courses/ai_reports.dart';
+import 'features/engagement/ai_tasks_page.dart';
 import 'features/engagement/focus_page.dart' as focus;
 import 'features/engagement/notifications_page.dart';
 import 'features/courses/course_detail_page.dart';
@@ -94,6 +96,10 @@ final Map<String, List<RouteBase>> appSubRoutes = {
   ],
   '/home': [
     GoRoute(path: 'notifications', builder: (_, _) => const NotificationsPage()),
+    GoRoute(
+      path: 'ai-tasks',
+      builder: (_, s) => AiTasksPage(initialFilter: s.uri.queryParameters['status']),
+    ),
     // 今日复习；?course= 只复习一门课
     GoRoute(
       path: 'review',
@@ -119,7 +125,7 @@ final Map<String, List<RouteBase>> appSubRoutes = {
       builder: (_, s) {
         final q = s.uri.queryParameters;
         return focus.FocusPage(
-          minutes: int.tryParse(q['minutes'] ?? '') ?? 25,
+          minutes: int.tryParse(q['minutes'] ?? ''),
           courseId: int.tryParse(q['course'] ?? ''),
           itemId: int.tryParse(q['item'] ?? ''),
           slotId: int.tryParse(q['slot'] ?? ''),
@@ -162,6 +168,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       final me = session.value;
       if (loc == '/agreement') return null; // 协议登录前后都能看
       if (me == null) return loc == '/login' ? null : '/login';
+      // 初始密码：先改密码，改完再去别的页面
+      if (me.mustChangePassword) return loc == '/password' ? null : '/password';
+      if (loc == '/password') return null;
       bool allowed(String path) => path == '/me' || me.menus.any((m) => path.startsWith(m.path));
       if (loc == '/login' || loc == '/splash') {
         final from = state.uri.queryParameters['from'];
@@ -174,6 +183,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/splash', builder: (_, _) => const SplashPage()),
       GoRoute(path: '/login', builder: (_, _) => const LoginPage()),
       GoRoute(path: '/agreement', builder: (_, _) => const AgreementPage()),
+      GoRoute(path: '/password', builder: (_, _) => const PasswordPage()),
       ShellRoute(
         builder: (context, state, child) => AppShell(location: state.matchedLocation, child: child),
         routes: [

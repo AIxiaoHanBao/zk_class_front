@@ -61,4 +61,26 @@ void main() {
     c.replaceText(c.selection.start, 0, '后文', null);
     expect(documentToMarkdown(c.document), '看这里[▶ 01:05](t:65) 后文');
   });
+
+  test('数学公式进出编辑器不被转义', () {
+    const src = r"""速度 $v=\frac{s}{t}$，下标 $a_1 * b_2$，价格 5$ 和 10$。
+
+$$
+f'(x)=\lim_{h\to 0}\frac{f(x+h)-f(x)}{h}
+$$
+
+大模型写的 \(x^2\) 也认。""";
+    final once = roundTrip(src);
+    expect(once, contains(r'$v=\frac{s}{t}$'));
+    expect(once, contains(r'$a_1 * b_2$'));
+    expect(once, contains(r"$$f'(x)=\lim_{h\to 0}\frac{f(x+h)-f(x)}{h}$$"));
+    expect(once, contains(r'$x^2$'));
+    expect(once, contains('价格 5\$ 和 10\$'));
+    expect(roundTrip(once), once);
+  });
+
+  test('代码块里的 \$ 不当公式', () {
+    const src = "```\necho \$HOME \$PATH\n```";
+    expect(roundTrip(src), contains(r'echo $HOME $PATH'));
+  });
 }

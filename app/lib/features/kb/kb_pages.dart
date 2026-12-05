@@ -5,13 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/app_fab.dart';
 import '../../core/api_client.dart';
 import '../../core/markdown.dart';
 import '../../core/theme.dart';
+import '../../core/ui.dart';
 import '../auth/session.dart';
 import '../courses/courses_api.dart';
 import '../courses/courses_page.dart' show showError;
 import '../courses/models.dart';
+import '../engagement/ai_tasks_page.dart';
 import 'kb_api.dart';
 
 // ---------------- 知识库列表 ----------------
@@ -75,94 +78,161 @@ class KbListPage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('AI 问答')),
       floatingActionButton: canEdit
-          ? FloatingActionButton.extended(
+          ? AppFab(
               onPressed: () => _create(context, ref),
               icon: const Icon(Icons.add_rounded),
-              label: const Text('新建知识库'),
+              label: '新建知识库',
             )
           : null,
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(kbListProvider.future),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 108),
           children: [
-            Text(
-              '把笔记、课时（视频字幕、教案）和自己的文档放进知识库，然后直接提问，AI 会根据你的资料回答并标出出处。',
-              style: TextStyle(color: scheme.outline),
-            ),
-            if (status != null &&
-                (status['embedding_available'] != true ||
-                    status['llm_available'] != true))
-              Card(
-                color: scheme.errorContainer.withValues(alpha: 0.5),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(
-                    status['embedding_available'] != true
-                        ? '管理员还没有配置向量模型，暂时不能添加资料。'
-                        : '管理员还没有配置大模型，暂时不能提问。',
-                  ),
-                ),
-              ),
-            const SizedBox(height: 12),
-            ...async.when(
-              loading: () => [
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(40),
-                    child: CircularProgressIndicator(),
-                  ),
-                ),
-              ],
-              error: (e, _) => [Text('$e')],
-              data: (list) => list.isEmpty
-                  ? [
-                      const SizedBox(height: 40),
-                      Icon(
-                        Icons.psychology_outlined,
-                        size: 56,
-                        color: scheme.primary.withValues(alpha: 0.6),
-                      ),
-                      const SizedBox(height: 8),
-                      Center(
-                        child: Text(
-                          '还没有知识库',
-                          style: TextStyle(color: scheme.outline),
+            PageContent(
+              maxWidth: 1080,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SoftCard(
+                    padding: const EdgeInsets.all(16),
+                    gradient: AppColors.aiTintGradient(Theme.of(context).brightness == Brightness.dark),
+                    borderColor: AppColors.aiColorOf(context).withValues(alpha: 0.25),
+                    shadow: false,
+                    child: Row(
+                      children: [
+                        IconBadge(
+                          icon: Icons.auto_awesome_rounded,
+                          color: AppColors.aiColorOf(context),
+                          boxSize: 42,
+                          size: 21,
                         ),
-                      ),
-                    ]
-                  : [
-                      for (final kb in list)
-                        Card(
-                          margin: const EdgeInsets.only(bottom: 10),
-                          child: ListTile(
-                            leading: Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                gradient: AppColors.brandGradient,
-                                borderRadius: BorderRadius.circular(12),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('个人学习知识库 · 溯源问答', style: Theme.of(context).textTheme.titleSmall),
+                              const SizedBox(height: 3),
+                              Text(
+                                '汇总你的笔记、视频字幕、教案与文档，AI 基于原文作答并标注跳转出处',
+                                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.outline),
                               ),
-                              child: const Icon(
-                                Icons.psychology_rounded,
-                                color: Colors.white,
-                              ),
-                            ),
-                            title: Text(kb.name),
-                            subtitle: Text(
-                              [
-                                if (kb.description.isNotEmpty) kb.description,
-                                '${kb.sourceCount} 份资料',
-                              ].join(' · '),
-                            ),
-                            trailing: const Icon(Icons.chevron_right_rounded),
-                            onTap: () async {
-                              await context.push('/kb/${kb.id}');
-                              ref.invalidate(kbListProvider);
-                            },
+                            ],
                           ),
                         ),
+                      ],
+                    ),
+                  ),
+                  if (status != null &&
+                      (status['embedding_available'] != true || status['llm_available'] != true)) ...[
+                    const SizedBox(height: 10),
+                    SoftCard(
+                      padding: const EdgeInsets.all(12),
+                      color: scheme.errorContainer.withValues(alpha: 0.45),
+                      borderColor: scheme.error.withValues(alpha: 0.25),
+                      shadow: false,
+                      child: Row(
+                        children: [
+                          Icon(Icons.info_outline_rounded, size: 18, color: scheme.error),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              status['embedding_available'] != true
+                                  ? '管理员还没有配置向量模型，暂时不能添加资料。'
+                                  : '管理员还没有配置大模型，暂时不能提问。',
+                              style: TextStyle(color: scheme.onErrorContainer, fontSize: 13),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  ...async.when(
+                    loading: () => const [
+                      Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(48),
+                          child: CircularProgressIndicator(),
+                        ),
+                      ),
                     ],
+                    error: (e, _) => [
+                      ErrorStateView(message: '$e', onRetry: () => ref.invalidate(kbListProvider)),
+                    ],
+                    data: (list) => list.isEmpty
+                        ? [
+                            EmptyStateView(
+                              icon: Icons.psychology_outlined,
+                              color: AppColors.aiColorOf(context),
+                              title: '还没有专属知识库',
+                              message: '按学科或考试主题创建一个知识库，导入课时与笔记后即可随时向 AI 提问',
+                              action: canEdit
+                                  ? FilledButton.icon(
+                                      onPressed: () => _create(context, ref),
+                                      icon: const Icon(Icons.add_rounded),
+                                      label: const Text('新建知识库'),
+                                    )
+                                  : null,
+                            ),
+                          ]
+                        : [
+                            ResponsiveCards(
+                              children: [
+                                for (final kb in list)
+                                  SoftCard(
+                                    padding: const EdgeInsets.all(15),
+                                    onTap: () async {
+                                      await context.push('/kb/${kb.id}');
+                                      ref.invalidate(kbListProvider);
+                                    },
+                                    child: Row(
+                                      children: [
+                                        const IconBadge(
+                                          icon: Icons.psychology_rounded,
+                                          gradient: AppColors.brandGradient,
+                                          boxSize: 48,
+                                          size: 24,
+                                          radius: 14,
+                                        ),
+                                        const SizedBox(width: 14),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                kb.name,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: Theme.of(context).textTheme.titleMedium,
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                [
+                                                  if (kb.description.isNotEmpty) kb.description,
+                                                  '${kb.sourceCount} 份资料',
+                                                ].join(' · '),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall
+                                                    ?.copyWith(color: scheme.outline),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        Icon(Icons.chevron_right_rounded, color: scheme.outline),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -195,8 +265,25 @@ class KbDetailPage extends ConsumerWidget {
                 onSelected: (v) async {
                   final api = ref.read(apiClientProvider);
                   try {
-                    if (v == 'clear') await api.delete<void>('/kb/$id/chats');
-                    if (v == 'delete') {
+                    if (v == 'clear') {
+                      final ok = await confirmAction(
+                        context,
+                        title: '清空问答记录？',
+                        message: '仅清空历史对话，不会删除知识库里的资料。',
+                        confirmLabel: '清空记录',
+                        destructive: true,
+                      );
+                      if (!ok || !context.mounted) return;
+                      await api.delete<void>('/kb/$id/chats');
+                    } else if (v == 'delete') {
+                      final ok = await confirmAction(
+                        context,
+                        title: '删除知识库？',
+                        message: '知识库及其向量索引与问答记录将被永久删除，原课程与笔记不受影响。',
+                        confirmLabel: '确认删除',
+                        destructive: true,
+                      );
+                      if (!ok || !context.mounted) return;
                       await api.delete<void>('/kb/$id');
                       ref.invalidate(kbListProvider);
                       if (context.mounted) context.pop();
@@ -366,31 +453,42 @@ class _AskTabState extends ConsumerState<_AskTab>
                 ),
         ),
         if (canAsk)
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _input,
-                      minLines: 1,
-                      maxLines: 4,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (_) => _ask(),
-                      decoration: const InputDecoration(
-                        hintText: '问问你的知识库…',
-                        isDense: true,
+          Container(
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surface,
+              border: Border(top: BorderSide(color: AppColors.borderOf(context))),
+            ),
+            child: SafeArea(
+              top: false,
+              child: PageContent(
+                maxWidth: 880,
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _input,
+                        minLines: 1,
+                        maxLines: 4,
+                        textInputAction: TextInputAction.send,
+                        onSubmitted: (_) => _ask(),
+                        decoration: const InputDecoration(
+                          hintText: '基于知识库资料提问，支持多轮追问…',
+                          isDense: true,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    onPressed: _pending == null ? _ask : null,
-                    icon: const Icon(Icons.send_rounded),
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    IconButton.filled(
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size(44, 44),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      onPressed: _pending == null ? _ask : null,
+                      icon: const Icon(Icons.send_rounded, size: 20),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -524,6 +622,7 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
     try {
       await _api.post<Json>('/kb/${widget.kbId}/sources', body);
       ref.invalidate(kbProvider(widget.kbId));
+      ref.read(aiTasksVersionProvider.notifier).bump();
     } catch (e) {
       if (mounted) showError(context, e);
     }
@@ -680,10 +779,10 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
                   ),
                 ),
               ],
-              child: const FloatingActionButton.extended(
+              child: const AppFab(
                 onPressed: null,
                 icon: Icon(Icons.add_rounded),
-                label: Text('添加资料'),
+                label: '添加资料',
               ),
             )
           : null,
@@ -733,6 +832,7 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
                                       await _api.post<Json>(
                                         '/kb/${widget.kbId}/sources/${s.id}/retry',
                                       );
+                                      ref.read(aiTasksVersionProvider.notifier).bump();
                                     }
                                     if (v == 'delete') {
                                       await _api.delete<void>(

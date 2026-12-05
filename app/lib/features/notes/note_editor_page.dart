@@ -8,12 +8,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
+import '../../core/markdown.dart';
 import '../auth/session.dart';
 import '../courses/courses_page.dart' show showError;
 import 'notes_api.dart';
 import 'rich_editor.dart';
 
-/// 笔记编辑：所见即所得（工具栏加粗、标题、列表、待办），存储仍是 Markdown；高级用户可以切到 Markdown 源码。
+/// 笔记：已有的笔记先显示排好版的阅读页（公式、图片、链接都渲染出来），点「编辑」进入编辑；新笔记直接编辑。
+/// 编辑是所见即所得（工具栏加粗、标题、列表、待办），存储仍是 Markdown；高级用户可以切到 Markdown 源码。
+/// 阅读页可以导出成网页（浏览器里打印成 PDF）或 Markdown。
 /// `[▶ 12:34](t:754)` 这样的时间链接点了跳到视频对应位置，`(p:12)` 翻到教案对应页。
 class NoteEditorPage extends ConsumerWidget {
   const NoteEditorPage({super.key, this.id});
@@ -45,6 +48,8 @@ class _EditorState extends ConsumerState<_Editor> {
   late final QuillController _q = controllerFromMarkdown(widget.note?.contentMd ?? '');
   final _src = TextEditingController(); // Markdown 源码模式
   bool _source = false;
+  late bool _reading = widget.note != null; // 阅读页
+  bool _exporting = false;
   StreamSubscription<Object?>? _changes;
   bool _saving = false;
   bool _dirty = false;
@@ -175,6 +180,27 @@ class _EditorState extends ConsumerState<_Editor> {
     }
   }
 
+  /// 阅读 ⇄ 编辑；从编辑回到阅读时有改动先保存
+  Future<void> _toggleReading() async {
+    if (!_reading && _dirty && !await _save()) return;
+    setState(() => _reading = !_reading);
+  }
+
+  Future<void> _export(String format) async {
+    if (_dirty && !await _save()) return;
+    final n = _note;
+    if (n == null) return;
+    setState(() => _exporting = true);
+    try {
+      final url = await _api.export(n, format);
+      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
   /// 插入当前笔记时间点的跳转链接
   void _insertTimeLink() {
     final ms = _note?.anchorMs;
@@ -226,18 +252,55 @@ class _EditorState extends ConsumerState<_Editor> {
         appBar: AppBar(
           title: Text(n == null ? '新建笔记' : '笔记'),
           actions: [
-            if (canEdit)
-              PopupMenuButton<String>(
-                onSelected: (v) {
-                  if (v == 'source') _toggleSource();
-                  if (v == 'delete') _delete();
-                },
-                itemBuilder: (_) => [
-                  PopupMenuItem(value: 'source', child: Text(_source ? '回到排版编辑' : 'Markdown 源码（高级）')),
-                  if (n != null) const PopupMenuItem(value: 'delete', child: Text('删除笔记')),
-                ],
+            if (_reading && canEdit)
+              TextButton.icon(
+                onPressed: _toggleReading,
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                label: const Text('编辑'),
               ),
-            if (canEdit)
+            if (!_reading && n != null)
+              IconButton(
+                tooltip: '阅读视图',
+                onPressed: _toggleReading,
+                icon: const Icon(Icons.chrome_reader_mode_outlined),
+              ),
+            if (_exporting)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12),
+                child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+              ),
+            PopupMenuButton<String>(
+              onSelected: (v) {
+                if (v == 'source') _toggleSource();
+                if (v == 'delete') _delete();
+                if (v == 'html' || v == 'md') _export(v);
+              },
+              itemBuilder: (_) => [
+                if (n != null) ...[
+                  const PopupMenuItem(
+                    value: 'html',
+                    child: ListTile(
+                      leading: Icon(Icons.picture_as_pdf_outlined),
+                      title: Text('导出网页 / PDF'),
+                      subtitle: Text('在浏览器里打开，可以打印成 PDF'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'md',
+                    child: ListTile(
+                      leading: Icon(Icons.description_outlined),
+                      title: Text('导出 Markdown'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                ],
+                if (canEdit && !_reading)
+                  PopupMenuItem(value: 'source', child: Text(_source ? '回到排版编辑' : 'Markdown 源码（高级）')),
+                if (canEdit && n != null) const PopupMenuItem(value: 'delete', child: Text('删除笔记')),
+              ],
+            ),
+            if (canEdit && !_reading)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: TextButton(
@@ -272,11 +335,35 @@ class _EditorState extends ConsumerState<_Editor> {
                   ),
               ]),
             const SizedBox(height: 8),
+            if (_reading) ...[
+              if (_title.text.trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
+                  child: SelectableText(_title.text.trim(), style: theme.textTheme.headlineSmall),
+                ),
+              if (_content.trim().isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Text('（空）', style: TextStyle(color: theme.colorScheme.outline)),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: AppMarkdown(data: _content, onTapLink: _onLink),
+                ),
+            ] else ...[
             TextField(
               controller: _title,
               readOnly: !canEdit,
-              style: theme.textTheme.titleLarge,
-              decoration: const InputDecoration(hintText: '标题（可选）', filled: false, border: InputBorder.none),
+              style: theme.textTheme.headlineSmall,
+              decoration: const InputDecoration(
+                hintText: '输入笔记标题（可选）',
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              ),
             ),
             if (_source)
               TextField(
@@ -300,6 +387,7 @@ class _EditorState extends ConsumerState<_Editor> {
                   ToolbarChip(icon: Icons.image_outlined, label: '图片', onTap: _insertImage),
                 ],
               ),
+            ],
           ],
         ),
       ),

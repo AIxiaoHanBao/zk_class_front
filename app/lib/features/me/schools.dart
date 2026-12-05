@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app_root.dart';
 import '../../core/api_client.dart';
+import '../../core/theme.dart';
+import '../../core/ui.dart';
 import '../auth/session.dart';
 
 /// 我加入的学校（带我在每个学校里的角色）
@@ -147,20 +149,34 @@ class SchoolsSection extends ConsumerWidget {
       }
     }
 
-    return Card(
+    return SoftCard(
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ListTile(
-            leading: Icon(me.tenant == null ? Icons.person_outline_rounded : Icons.school_rounded, color: cs.primary),
-            title: Text(me.tenant?.name ?? '个人空间'),
-            subtitle: const Text('当前所在'),
-            trailing: TextButton(onPressed: () => showSchoolSwitcher(context, ref), child: const Text('切换')),
+            leading: IconBadge(
+              icon: me.tenant == null ? Icons.person_outline_rounded : Icons.school_rounded,
+              color: me.tenant == null ? cs.primary : AppColors.indigo,
+              boxSize: 36,
+              size: 19,
+            ),
+            title: Text(me.tenant?.name ?? '个人空间', style: const TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: const Text('当前学习空间'),
+            trailing: FilledButton.tonal(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(56, 34),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+              ),
+              onPressed: () => showSchoolSwitcher(context, ref),
+              child: const Text('切换', style: TextStyle(fontSize: 13)),
+            ),
           ),
           if (mine.isNotEmpty) const Divider(height: 1, indent: 16, endIndent: 16),
           for (final t in mine)
             ListTile(
               dense: true,
+              leading: Icon(Icons.apartment_rounded, size: 18, color: cs.outline),
               title: Text(t['name'] as String),
               subtitle: Text((t['role_names'] as List).join('、')),
               trailing: PopupMenuButton<String>(
@@ -172,11 +188,11 @@ class SchoolsSection extends ConsumerWidget {
               ),
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            padding: const EdgeInsets.fromLTRB(10, 2, 10, 6),
             child: TextButton.icon(
               onPressed: () => joinSchool(context, ref),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('用学校邀请码加入学校'),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('使用学校邀请码加入学校'),
             ),
           ),
         ],

@@ -3,7 +3,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/app_fab.dart';
 import '../../core/api_client.dart';
+import '../../core/theme.dart';
+import '../../core/ui.dart';
 import '../auth/session.dart';
 import 'course_forms.dart';
 import 'courses_api.dart';
@@ -22,7 +25,10 @@ class CourseDetailPage extends ConsumerWidget {
       loading: () => Scaffold(appBar: AppBar(), body: const Center(child: CircularProgressIndicator())),
       error: (e, _) => Scaffold(
         appBar: AppBar(),
-        body: Center(child: Text(e is ApiException && e.status == 404 ? '课程不存在或已被删除' : '$e')),
+        body: ErrorStateView(
+          message: e is ApiException && e.status == 404 ? '课程不存在或已被删除' : '$e',
+          onRetry: () => ref.invalidate(courseDetailProvider(id)),
+        ),
       ),
       data: (c) => _Detail(course: c),
     );
@@ -51,19 +57,21 @@ class _Detail extends ConsumerWidget {
     }
   }
 
-  Future<bool> _confirm(BuildContext context, String title, String message, {String ok = '确定'}) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(title),
-          content: Text(message),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-            TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(ok)),
-          ],
-        ),
-      ) ??
-      false;
+  /// 找到下一个未完成的在线学习课时（视频 / 教案 / 图片），用于一键继续学习
+  CourseItem? _nextPlayableLesson() {
+    final all = <CourseItem>[];
+    for (final it in course.items) {
+      if (it.kind == ItemKind.chapter) {
+        all.addAll(it.children);
+      } else {
+        all.add(it);
+      }
+    }
+    final playable = all.where(
+      (x) => x.kind == ItemKind.video || x.kind == ItemKind.doc || x.kind == ItemKind.image,
+    );
+    return playable.where((x) => !x.done).firstOrNull ?? playable.firstOrNull;
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -74,28 +82,25 @@ class _Detail extends ConsumerWidget {
     final canCreate = me?.hasPerm('app:course:create') ?? false;
     final mine = course.mine;
     final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final nextLesson = _nextPlayableLesson();
 
     return Scaffold(
       appBar: AppBar(
         title: Text(course.title, overflow: TextOverflow.ellipsis),
         actions: [
           if (mine != null)
-            IconButton(
-              tooltip: '学习分析（侧重点、知识图谱）',
-              icon: const Icon(Icons.insights_outlined),
-              onPressed: () => context.push('/courses/${course.id}/focus'),
-            ),
-          if (mine != null)
             PopupMenuButton<BoardStatus>(
-              tooltip: '看板状态',
+              tooltip: '切换学习状态',
               icon: const Icon(Icons.view_kanban_outlined),
-              onSelected: (s) => _run(context, ref, () => api.setState(course.id, status: s)),
+              onSelected: (s) => _run(context, ref, () => api.setState(course.id, status: s), done: '已标记为「${s.label}」'),
               itemBuilder: (_) => [
                 for (final s in BoardStatus.values)
                   CheckedPopupMenuItem(value: s, checked: mine.status == s, child: Text('标记为「${s.label}」')),
               ],
             ),
           PopupMenuButton<String>(
+            tooltip: '更多操作',
             onSelected: (v) async {
               switch (v) {
                 case 'edit':
@@ -109,18 +114,21 @@ class _Detail extends ConsumerWidget {
                     lastDate: DateTime(now.year + 5),
                     initialDate: mine?.deadline ?? now.add(const Duration(days: 30)),
                   );
-                  if (d != null && context.mounted) await _run(context, ref, () => api.setState(course.id, deadline: d));
+                  if (d != null && context.mounted) {
+                    await _run(context, ref, () => api.setState(course.id, deadline: d), done: '目标日期已更新');
+                  }
                 case 'copy':
                   final c = await api.copy(course.id);
                   ref.invalidate(myCoursesProvider);
                   if (context.mounted) context.pushReplacement('/courses/${c.id}');
                 case 'delete':
                   final own = course.editable;
-                  final yes = await _confirm(
+                  final yes = await confirmAction(
                     context,
-                    own ? '删除课程' : '移出我的课程',
-                    own ? '课程、章节和上传的文件都会被删除，不能恢复。' : '只是从「我的课程」里移除，你的学习记录会保留。',
-                    ok: own ? '删除' : '移出',
+                    title: own ? '删除课程' : '移出我的课程',
+                    message: own ? '课程、章节和上传的文件都会被删除，且无法恢复。' : '仅从「我的课程」中移除，你的学习记录与笔记仍会保留。',
+                    confirmLabel: own ? '确认删除' : '确认移出',
+                    destructive: own,
                   );
                   if (!yes || !context.mounted) return;
                   try {
@@ -137,7 +145,10 @@ class _Detail extends ConsumerWidget {
               if (mine != null) const PopupMenuItem(value: 'deadline', child: Text('设置目标完成日期')),
               if (course.isSystem && canCreate) const PopupMenuItem(value: 'copy', child: Text('复制到我的空间')),
               if (course.editable && (me?.hasPerm('app:course:delete') ?? false))
-                const PopupMenuItem(value: 'delete', child: Text('删除课程')),
+                PopupMenuItem(
+                  value: 'delete',
+                  child: Text('删除课程', style: TextStyle(color: cs.error)),
+                ),
               if (!course.editable && mine != null) const PopupMenuItem(value: 'delete', child: Text('移出我的课程')),
             ],
           ),
@@ -146,116 +157,309 @@ class _Detail extends ConsumerWidget {
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(courseDetailProvider(course.id).future),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 108),
           children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              CourseCover(course: course, size: 64),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Wrap(spacing: 6, runSpacing: 6, children: [
-                    if (course.isSystem) const _Tag('系统课程'),
-                    if (course.sourceCourseId != null) const _Tag('复制自系统课程'),
-                    if (course.category.isNotEmpty) _Tag(course.category),
-                    for (final t in course.tags) _Tag('#$t'),
-                  ]),
-                  if (course.description.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(course.description, style: theme.textTheme.bodyMedium),
-                  ],
-                ]),
-              ),
-            ]),
-            const SizedBox(height: 16),
-            if (mine != null)
-              _ProgressCard(mine: mine)
-            else if (canCreate)
-              Row(children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: () => _run(context, ref, () => api.join(course.id), done: '已加入我的课程'),
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text('加入我的课程'),
+            PageContent(
+              maxWidth: 920,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // 课程头部信息卡 + 进度一体化呈现
+                  SoftCard(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            CourseCover(course: course, size: 68),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(course.title, style: theme.textTheme.titleLarge),
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: [
+                                      if (course.isSystem) StatusPill('系统课程', color: cs.primary),
+                                      if (course.sourceCourseId != null)
+                                        StatusPill('复制自系统课', color: AppColors.aiColorOf(context)),
+                                      if (course.category.isNotEmpty)
+                                        StatusPill(course.category, color: cs.outline),
+                                      for (final t in course.tags) StatusPill('#$t', color: cs.primary),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (course.description.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            course.description,
+                            style: theme.textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant, height: 1.55),
+                          ),
+                        ],
+                        if (mine != null) ...[
+                          const SizedBox(height: 16),
+                          _ProgressBarSection(mine: mine),
+                          const SizedBox(height: 14),
+                          // 一键继续学习 + AI 洞察快捷操作栏
+                          if (nextLesson != null) ...[
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                onPressed: () async {
+                                  hapticTap();
+                                  await context.push('/courses/${course.id}/items/${nextLesson.id}');
+                                  _reload(ref);
+                                },
+                                icon: const Icon(Icons.play_arrow_rounded),
+                                label: Text(
+                                  nextLesson.done ? '重温：${nextLesson.title}' : '继续学习：${nextLesson.title}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              _CourseActionPill(
+                                icon: Icons.insights_rounded,
+                                label: '侧重点总结',
+                                color: AppColors.blue,
+                                onTap: () => context.push('/courses/${course.id}/focus'),
+                              ),
+                              _CourseActionPill(
+                                icon: Icons.hub_rounded,
+                                label: '知识图谱',
+                                color: AppColors.aiColorOf(context),
+                                onTap: () => context.push('/courses/${course.id}/focus?tab=graph'),
+                              ),
+                              _CourseActionPill(
+                                icon: Icons.style_rounded,
+                                label: '复习卡片',
+                                color: AppColors.indigo,
+                                onTap: () => context.push('/home/cards?course=${course.id}'),
+                              ),
+                              _CourseActionPill(
+                                icon: Icons.event_outlined,
+                                label: mine.deadline == null
+                                    ? '设目标日期'
+                                    : '目标 ${mine.deadline!.month}/${mine.deadline!.day}',
+                                color: AppColors.warning,
+                                onTap: () async {
+                                  final now = DateTime.now();
+                                  final d = await showDatePicker(
+                                    context: context,
+                                    firstDate: DateTime(now.year - 1),
+                                    lastDate: DateTime(now.year + 5),
+                                    initialDate: mine.deadline ?? now.add(const Duration(days: 30)),
+                                  );
+                                  if (d != null && context.mounted) {
+                                    await _run(context, ref, () => api.setState(course.id, deadline: d), done: '目标日期已更新');
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
+                        ] else if (canCreate) ...[
+                          const SizedBox(height: 16),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: FilledButton.icon(
+                                  onPressed: () => _run(context, ref, () => api.join(course.id), done: '已加入我的课程'),
+                                  icon: const Icon(Icons.add_rounded),
+                                  label: const Text('加入我的课程'),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              OutlinedButton.icon(
+                                onPressed: () async {
+                                  try {
+                                    final c = await api.copy(course.id);
+                                    ref.invalidate(myCoursesProvider);
+                                    if (context.mounted) context.pushReplacement('/courses/${c.id}');
+                                  } catch (e) {
+                                    if (context.mounted) showError(context, e);
+                                  }
+                                },
+                                icon: const Icon(Icons.copy_all_rounded, size: 18),
+                                label: const Text('复制一份'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                OutlinedButton(
-                  onPressed: () async {
-                    try {
-                      final c = await api.copy(course.id);
-                      ref.invalidate(myCoursesProvider);
-                      if (context.mounted) context.pushReplacement('/courses/${c.id}');
-                    } catch (e) {
-                      if (context.mounted) showError(context, e);
-                    }
-                  },
-                  child: const Text('复制一份'),
-                ),
-              ]),
-            const SizedBox(height: 16),
-            Text('课程目录', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            if (course.items.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 40),
-                child: Text(
-                  canEdit ? '还没有内容，点右下角「添加」建章节或上传课件' : '这门课还没有内容',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: theme.colorScheme.outline),
-                ),
+                  const SizedBox(height: 20),
+                  SectionHeader(
+                    icon: Icons.format_list_bulleted_rounded,
+                    iconColor: cs.primary,
+                    title: '课程目录',
+                    subtitle: course.lessonCount > 0 ? '共 ${course.lessonCount} 个课时，点击即可开始学习' : null,
+                  ),
+                  const SizedBox(height: 12),
+                  if (course.items.isEmpty)
+                    EmptyStateView(
+                      icon: Icons.video_library_outlined,
+                      topPadding: 32,
+                      title: '还没有课程内容',
+                      message: canEdit ? '点击下方按钮创建章节或上传视频、PDF/Office 教案与笔记待办' : '这门课暂时还没有上传学习内容',
+                      action: canEdit
+                          ? FilledButton.tonalIcon(
+                              onPressed: () async {
+                                if (await showAddItemSheet(context, ref, course, canUpload: canUpload)) _reload(ref);
+                              },
+                              icon: const Icon(Icons.add_rounded),
+                              label: const Text('添加章节或课时'),
+                            )
+                          : null,
+                    ),
+                  for (final it in course.items)
+                    if (it.kind == ItemKind.chapter)
+                      _ChapterTile(
+                        course: course,
+                        chapter: it,
+                        canEdit: canEdit,
+                        canUpload: canUpload,
+                        onChanged: () => _reload(ref),
+                      )
+                    else
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: SoftCard(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          radius: 16,
+                          shadow: false,
+                          child: _LessonTile(
+                            course: course,
+                            item: it,
+                            canEdit: canEdit,
+                            onChanged: () => _reload(ref),
+                          ),
+                        ),
+                      ),
+                ],
               ),
-            for (final it in course.items)
-              if (it.kind == ItemKind.chapter)
-                _ChapterTile(course: course, chapter: it, canEdit: canEdit, canUpload: canUpload, onChanged: () => _reload(ref))
-              else
-                _LessonTile(course: course, item: it, canEdit: canEdit, onChanged: () => _reload(ref)),
+            ),
           ],
         ),
       ),
       floatingActionButton: canEdit
-          ? FloatingActionButton.extended(
+          ? AppFab(
               onPressed: () async {
+                hapticTap();
                 if (await showAddItemSheet(context, ref, course, canUpload: canUpload)) _reload(ref);
               },
               icon: const Icon(Icons.add_rounded),
-              label: const Text('添加'),
+              label: '添加内容',
             )
           : null,
     );
   }
 }
 
-class _ProgressCard extends StatelessWidget {
-  const _ProgressCard({required this.mine});
+class _CourseActionPill extends StatelessWidget {
+  const _CourseActionPill({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Material(
+      color: color.withValues(alpha: isDark ? 0.18 : 0.10),
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () {
+          hapticSelect();
+          onTap();
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProgressBarSection extends StatelessWidget {
+  const _ProgressBarSection({required this.mine});
   final MyState mine;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final d = mine.deadline;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Text('学习进度', style: theme.textTheme.titleSmall),
-            const Spacer(),
-            Text(mine.status.label, style: TextStyle(color: theme.colorScheme.primary)),
-          ]),
+    final cs = theme.colorScheme;
+    final pct = (mine.progress * 100).round();
+    final isDone = mine.status == BoardStatus.done;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.softSurfaceOf(context),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('学习进度', style: theme.textTheme.titleSmall),
+              const SizedBox(width: 8),
+              StatusPill(mine.status.label, color: isDone ? AppColors.success : cs.primary),
+              const Spacer(),
+              Text(
+                '$pct%',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: isDone ? AppColors.success : cs.primary,
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 10),
           ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: LinearProgressIndicator(value: mine.progress, minHeight: 8),
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: mine.progress,
+              minHeight: 8,
+              color: isDone ? AppColors.success : cs.primary,
+            ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            [
-              '完成 ${(mine.progress * 100).round()}%',
-              if (d != null) '目标 ${d.year}-${d.month}-${d.day}',
-            ].join(' · '),
-            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline),
-          ),
-        ]),
+        ],
       ),
     );
   }
@@ -280,34 +484,65 @@ class _ChapterTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final (done, total) = chapter.chapterProgress;
     final scheme = Theme.of(context).colorScheme;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        initiallyExpanded: true,
-        shape: const Border(),
-        leading: Icon(Icons.folder_rounded, color: scheme.primary),
-        title: Text(chapter.title, style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text(total == 0 ? '暂无课时' : '$done / $total 已完成', style: TextStyle(color: scheme.outline, fontSize: 12)),
-        trailing: canEdit
-            ? _ItemMenu(
-                course: course,
-                item: chapter,
-                onChanged: onChanged,
-                extra: [
-                  PopupMenuItem(
-                    onTap: () async {
-                      if (await showAddItemSheet(context, ref, course, parentId: chapter.id, canUpload: canUpload)) onChanged();
-                    },
-                    child: const Text('在本章添加课时'),
-                  ),
-                ],
-              )
-            : null,
-        childrenPadding: const EdgeInsets.only(left: 12),
-        children: [
-          for (final it in chapter.children) _LessonTile(course: course, item: it, canEdit: canEdit, onChanged: onChanged),
-        ],
+    final allDone = total > 0 && done == total;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: SoftCard(
+        padding: EdgeInsets.zero,
+        radius: 18,
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            initiallyExpanded: true,
+            tilePadding: const EdgeInsets.fromLTRB(14, 6, 12, 6),
+            shape: const Border(),
+            collapsedShape: const Border(),
+            leading: IconBadge(
+              icon: allDone ? Icons.folder_copy_rounded : Icons.folder_rounded,
+              color: allDone ? AppColors.success : scheme.primary,
+              boxSize: 38,
+              size: 20,
+              radius: 12,
+            ),
+            title: Text(chapter.title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(
+                total == 0 ? '暂无课时' : '已完成 $done / $total 课时',
+                style: TextStyle(color: allDone ? AppColors.success : scheme.outline, fontSize: 12),
+              ),
+            ),
+            trailing: canEdit
+                ? _ItemMenu(
+                    course: course,
+                    item: chapter,
+                    onChanged: onChanged,
+                    extra: [
+                      PopupMenuItem(
+                        onTap: () async {
+                          if (await showAddItemSheet(
+                            context,
+                            ref,
+                            course,
+                            parentId: chapter.id,
+                            canUpload: canUpload,
+                          )) {
+                            onChanged();
+                          }
+                        },
+                        child: const Text('在本章添加课时'),
+                      ),
+                    ],
+                  )
+                : null,
+            childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            children: [
+              if (chapter.children.isNotEmpty) const Divider(indent: 8, endIndent: 8),
+              for (final it in chapter.children)
+                _LessonTile(course: course, item: it, canEdit: canEdit, onChanged: onChanged),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -322,24 +557,35 @@ class _LessonTile extends ConsumerWidget {
   final VoidCallback onChanged;
 
   static IconData iconOf(ItemKind k) => switch (k) {
-        ItemKind.video => Icons.play_circle_outline_rounded,
-        ItemKind.doc => Icons.description_outlined,
-        ItemKind.image => Icons.image_outlined,
+        ItemKind.video => Icons.play_circle_filled_rounded,
+        ItemKind.doc => Icons.description_rounded,
+        ItemKind.image => Icons.image_rounded,
         ItemKind.link => Icons.link_rounded,
-        ItemKind.text => Icons.checklist_rounded,
+        ItemKind.text => Icons.article_rounded,
         ItemKind.chapter => Icons.folder_rounded,
+      };
+
+  static Color colorOf(ItemKind k, ColorScheme cs) => switch (k) {
+        ItemKind.video => cs.primary,
+        ItemKind.doc => AppColors.success,
+        ItemKind.image => AppColors.warning,
+        ItemKind.link => AppColors.sky,
+        ItemKind.text => AppColors.indigo,
+        ItemKind.chapter => cs.primary,
       };
 
   String? _subtitle() => switch (item.kind) {
         ItemKind.video || ItemKind.doc || ItemKind.image => item.status == 'missing'
             ? '源文件已清除，可重新上传'
-            : [if (item.fileName != null) item.fileName!, if (item.fileSize != null) formatBytes(item.fileSize!)].join(' · '),
+            : [if (item.fileName != null) item.fileName!, if (item.fileSize != null) formatBytes(item.fileSize!)]
+                .join(' · '),
         ItemKind.link => Uri.tryParse(item.url)?.host ?? item.url,
         ItemKind.text => item.content.isEmpty ? null : item.content.split('\n').first,
         ItemKind.chapter => null,
       };
 
   Future<void> _open(BuildContext context, WidgetRef ref) async {
+    hapticSelect();
     try {
       switch (item.kind) {
         case ItemKind.link:
@@ -368,32 +614,49 @@ class _LessonTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final sub = _subtitle();
+    final col = item.done ? scheme.outline : colorOf(item.kind, scheme);
     return ListTile(
-      contentPadding: const EdgeInsets.only(left: 12, right: 4),
-      leading: Icon(iconOf(item.kind), color: item.done ? scheme.outline : scheme.primary),
+      contentPadding: const EdgeInsets.only(left: 8, right: 4),
+      leading: IconBadge(
+        icon: iconOf(item.kind),
+        color: col,
+        boxSize: 34,
+        size: 18,
+        radius: 10,
+      ),
       title: Text(
         item.title,
-        style: item.done ? TextStyle(color: scheme.outline, decoration: TextDecoration.lineThrough) : null,
+        style: TextStyle(
+          fontSize: 14.5,
+          fontWeight: FontWeight.w500,
+          color: item.done ? scheme.outline : null,
+          decoration: item.done ? TextDecoration.lineThrough : null,
+        ),
       ),
       subtitle: sub == null || sub.isEmpty
           ? null
           : Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.outline, fontSize: 12)),
       onTap: () => _open(context, ref),
-      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-        Checkbox(
-          value: item.done,
-          shape: const CircleBorder(),
-          onChanged: (v) async {
-            try {
-              await ref.read(coursesApiProvider).setDone(course.id, item.id, v ?? false);
-              onChanged();
-            } catch (e) {
-              if (context.mounted) showError(context, e);
-            }
-          },
-        ),
-        if (canEdit) _ItemMenu(course: course, item: item, onChanged: onChanged),
-      ]),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Checkbox(
+            value: item.done,
+            activeColor: AppColors.success,
+            shape: const CircleBorder(),
+            onChanged: (v) async {
+              hapticTap();
+              try {
+                await ref.read(coursesApiProvider).setDone(course.id, item.id, v ?? false);
+                onChanged();
+              } catch (e) {
+                if (context.mounted) showError(context, e);
+              }
+            },
+          ),
+          if (canEdit) _ItemMenu(course: course, item: item, onChanged: onChanged),
+        ],
+      ),
     );
   }
 }
@@ -449,18 +712,14 @@ class _ItemMenu extends ConsumerWidget {
         PopupMenuItem(
           onTap: () async {
             final isChapter = item.kind == ItemKind.chapter;
-            final yes = await showDialog<bool>(
-              context: context,
-              builder: (ctx) => AlertDialog(
-                title: Text(isChapter ? '删除章节' : '删除课时'),
-                content: Text(isChapter ? '章节下的课时和文件会一起删除，不能恢复。' : '课时和它的文件会被删除，不能恢复。'),
-                actions: [
-                  TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-                  TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('删除')),
-                ],
-              ),
+            final yes = await confirmAction(
+              context,
+              title: isChapter ? '删除章节' : '删除课时',
+              message: isChapter ? '章节下的课时和文件会一起删除，不能恢复。' : '课时和它的文件会被删除，不能恢复。',
+              confirmLabel: '确认删除',
+              destructive: true,
             );
-            if (yes != true) return;
+            if (!yes) return;
             try {
               await api.deleteItem(course.id, item.id);
               onChanged();
@@ -471,21 +730,6 @@ class _ItemMenu extends ConsumerWidget {
           child: Text('删除', style: TextStyle(color: Theme.of(context).colorScheme.error)),
         ),
       ],
-    );
-  }
-}
-
-class _Tag extends StatelessWidget {
-  const _Tag(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: scheme.primaryContainer.withValues(alpha: 0.5), borderRadius: BorderRadius.circular(20)),
-      child: Text(text, style: TextStyle(fontSize: 12, color: scheme.onPrimaryContainer)),
     );
   }
 }

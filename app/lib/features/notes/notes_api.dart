@@ -233,6 +233,13 @@ class NotesApi {
     }
   }
 
+  /// 导出：html = 排好版的网页（浏览器里可以打印成 PDF），md = Markdown 原文。返回限时下载地址
+  Future<String> export(Note n, String format) async {
+    if (n.id < 0 || n.pending) throw ApiException('笔记还没同步到服务器，联网后再导出');
+    final r = await _api.post<Json>('/notes/${n.id}/export', {'format': format});
+    return r['url'] as String;
+  }
+
   Future<void> delete(int id) async {
     if (id < 0) return _outbox.deleteNote(id);
     try {

@@ -77,6 +77,7 @@ class Me {
     required this.agreementAgreed,
     required this.tenant,
     required this.tenants,
+    this.mustChangePassword = false,
   });
 
   factory Me.fromJson(Map<String, dynamic> j) {
@@ -96,6 +97,7 @@ class Me {
       allowPersonalizedPush: user['allow_personalized_push'] as bool? ?? false,
       agreementVersion: (j['agreement'] as Map<String, dynamic>?)?['version'] as String? ?? '',
       agreementAgreed: (j['agreement'] as Map<String, dynamic>?)?['agreed'] as bool? ?? true,
+      mustChangePassword: user['must_change_password'] as bool? ?? false,
       tenant: switch ((j['tenant'] as Map<String, dynamic>?)?['current']) {
         final Map<String, dynamic> t => TenantBrief.fromJson(t),
         _ => null,
@@ -122,6 +124,7 @@ class Me {
   final bool agreementAgreed; // 没同意过当前版本的用户协议：打开 App 时请用户确认
   final TenantBrief? tenant; // 当前学校（空 = 个人空间）
   final List<TenantBrief> tenants; // 我加入的学校
+  final bool mustChangePassword; // 初始密码（批量导入 / 管理员重置）：先改密码才能用
 
   String get displayName => nickname.isNotEmpty ? nickname : username;
 
@@ -181,6 +184,16 @@ class SessionNotifier extends AsyncNotifier<Me?> {
   }
 
   Future<void> reload() async => state = AsyncData(await _fetchMe());
+
+  /// 改密码：其他设备下线，本机换成新的登录凭证
+  Future<void> changePassword(String oldPassword, String newPassword) async {
+    final t = await _api.post<Map<String, dynamic>>(
+      '/auth/change-password',
+      {'old_password': oldPassword, 'new_password': newPassword},
+    );
+    await _saveTokens(t);
+    await reload();
+  }
 
   Future<void> updatePrivacy({bool? allowAiAnalysis, bool? allowPersonalizedPush}) async {
     await _api.patch<Map<String, dynamic>>('/auth/privacy', {

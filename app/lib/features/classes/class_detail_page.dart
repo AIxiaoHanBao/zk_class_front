@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/app_fab.dart';
 import '../../core/api_client.dart';
 import '../auth/session.dart';
 import '../courses/course_forms.dart' show promptText;
@@ -474,7 +475,16 @@ class _Bubble extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 220, maxHeight: 220),
-            child: Image.network(f.url),
+            child: Image.network(
+              f.url,
+              errorBuilder: (_, _, _) => Container(
+                width: 140,
+                height: 96,
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                alignment: Alignment.center,
+                child: const Icon(Icons.broken_image_outlined, size: 28),
+              ),
+            ),
           ),
         ),
       );
@@ -540,14 +550,14 @@ class _AssignmentsTab extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       floatingActionButton: info.isTeacher
-          ? FloatingActionButton.extended(
+          ? AppFab(
               onPressed: () async {
                 if (await showAssignmentForm(context, ref, info.id)) {
                   ref.invalidate(assignmentsProvider(info.id));
                 }
               },
               icon: const Icon(Icons.assignment_add),
-              label: const Text('布置作业'),
+              label: '布置作业',
             )
           : null,
       body: RefreshIndicator(
@@ -723,10 +733,10 @@ class _CoursesTab extends ConsumerWidget {
     final async = ref.watch(_classCoursesProvider(info.id));
     return Scaffold(
       floatingActionButton: info.isTeacher
-          ? FloatingActionButton.extended(
+          ? AppFab(
               onPressed: () => _add(context, ref),
               icon: const Icon(Icons.add_rounded),
-              label: const Text('布置课程'),
+              label: '布置课程',
             )
           : null,
       body: async.when(
