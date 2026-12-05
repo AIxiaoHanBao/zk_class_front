@@ -4,6 +4,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { postApi, userApi } from '@/api'
 import type { Brief, PostRow, UserRow } from '@/api/types'
 import { useUserStore } from '@/stores/user'
+import ImportDialog from './ImportDialog.vue'
 import ProfileDrawer from './ProfileDrawer.vue'
 
 const profileUser = ref<UserRow | null>(null)
@@ -105,6 +106,9 @@ async function remove(u: UserRow) {
   load()
 }
 
+// ---- Excel 批量导入 ----
+const importDialog = ref(false)
+
 // ---- 学校里：添加已有账号 ----
 const addDialog = ref(false)
 const addForm = reactive({ username: '', role_ids: [] as number[], remark: '' })
@@ -127,7 +131,7 @@ async function resetPwd(u: UserRow) {
     inputErrorMessage: '密码长度 8–64 位',
   })
   await userApi.resetPassword(u.id, value)
-  ElMessage.success('密码已重置，该用户需重新登录')
+  ElMessage.success('密码已重置，该用户下次登录要先改密码')
 }
 
 async function toggleStatus(u: UserRow, v: string | number | boolean) {
@@ -167,6 +171,7 @@ onMounted(async () => {
       </el-select>
       <div class="spacer" />
       <span v-if="inSchool" class="hint">{{ school }}的成员；角色和停用只影响在本校的身份</span>
+      <el-button v-perm="'system:user:create'" icon="Upload" @click="importDialog = true">Excel 导入</el-button>
       <el-button v-if="inSchool" v-perm="'system:user:create'" icon="Link" @click="openAdd">添加已有账号</el-button>
       <el-button v-perm="'system:user:create'" type="primary" icon="Plus" @click="openCreate">
         {{ inSchool ? '新建账号' : '新增用户' }}
@@ -281,6 +286,7 @@ onMounted(async () => {
         <el-button type="primary" @click="addExisting">加入本校</el-button>
       </template>
     </el-dialog>
+    <ImportDialog v-model="importDialog" :in-school="inSchool" :school="school" @done="load" />
     <ProfileDrawer :user-id="profileUser?.id ?? null" :username="profileUser?.username ?? ''" @close="profileUser = null" />
   </div>
 </template>

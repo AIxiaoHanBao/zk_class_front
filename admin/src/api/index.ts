@@ -1,4 +1,4 @@
-import { del, get, patch, post, put, putToStorage, request, type Page } from './http'
+import { del, downloadFile, get, patch, post, postForm, put, putToStorage, request, type Page } from './http'
 import type {
   Brief,
   SchoolPool,
@@ -25,6 +25,7 @@ import type {
   AiSetting,
   AiTestResult,
   BalanceRow,
+  ImportResult,
   CostRow,
   CourseDetail,
   CourseFile,
@@ -62,6 +63,15 @@ export const userApi = {
   assignableRoles: () => get<Brief[]>('/system/users/assignable-roles'),
   addExisting: (data: { username: string; role_ids: number[]; remark: string }) =>
     post<UserRow>('/system/users/add-existing', data),
+  importTemplate: () => downloadFile('/system/users/import-template', '账号导入模板.xlsx'),
+  /** dryRun = true 只检查不导入 */
+  importExcel: (file: File, defaultPassword: string, dryRun: boolean) => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('default_password', defaultPassword)
+    form.append('dry_run', String(dryRun))
+    return postForm<ImportResult>('/system/users/import', form)
+  },
 }
 
 export const roleApi = {

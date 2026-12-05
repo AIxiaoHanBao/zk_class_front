@@ -13,6 +13,13 @@ let homePath = '/dashboard'
 
 const staticRoutes: RouteRecordRaw[] = [
   { path: '/login', name: 'login', component: () => import('@/views/login/index.vue'), meta: { title: '登录' } },
+  // 初始密码：先改密码
+  {
+    path: '/password',
+    name: 'password',
+    component: () => import('@/views/login/password.vue'),
+    meta: { title: '设置新密码' },
+  },
   { path: '/', name: 'root', component: Layout, redirect: () => homePath, children: [] },
 ]
 
@@ -60,6 +67,10 @@ router.beforeEach(async (to) => {
   if (!tokenStore.access) return { path: '/login', query: { redirect: to.fullPath } }
 
   const store = useUserStore()
+  if (to.path === '/password') {
+    if (!store.loaded) await store.loadMe().catch(() => undefined)
+    return store.me?.user.must_change_password ? true : '/'
+  }
   if (!dynamicAdded) {
     try {
       await store.loadMe()
@@ -67,6 +78,8 @@ router.beforeEach(async (to) => {
       store.logout()
       return { path: '/login', query: { redirect: to.fullPath } }
     }
+    // 批量导入 / 管理员重置的初始密码：改掉之前哪里都不能去
+    if (store.me?.user.must_change_password) return { path: '/password', replace: true }
     // 选的学校已经进不去了（被移出 / 学校停用）：回到平台
     if (tenantStore.id && store.me?.tenant.current?.id !== tenantStore.id) {
       tenantStore.set(null)

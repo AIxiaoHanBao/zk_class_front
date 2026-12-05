@@ -75,7 +75,13 @@ function payload(cap: string) {
     model: f.model.trim(),
     // 填了新 Key 就用新的；勾了「清空」传空字符串；都没有就不传（保留原来的）
     api_key: f.api_key.trim() ? f.api_key.trim() : f.clearKey ? '' : undefined,
-    options: f.mode === 'local' ? f.options : {},
+    // 本服务器运行：设备等都要；接口方式只保留语音识别的「高精度模型」
+    options:
+      f.mode === 'local'
+        ? f.options
+        : cap === 'asr' && f.options.hq_model?.trim()
+          ? { hq_model: f.options.hq_model.trim() }
+          : {},
   }
 }
 
@@ -159,6 +165,12 @@ onMounted(load)
             </el-select>
             <div class="hint">越大越准、越慢：small 在 CPU 上约 5 倍速；large-v3 中文明显更准，建议配合 GPU。</div>
           </el-form-item>
+          <el-form-item label="高精度模型">
+            <el-select v-model="forms[s.capability]!.options.hq_model" clearable placeholder="和上面相同" style="width: 240px">
+              <el-option v-for="m in ['medium', 'large-v3']" :key="m" :value="m" :label="m" />
+            </el-select>
+            <div class="hint">用户选「高精度」生成 / 重新识别字幕时用（点数翻倍），同时加大搜索宽度；不选就用上面的模型。</div>
+          </el-form-item>
           <el-form-item label="运行设备">
             <el-radio-group v-model="forms[s.capability]!.options.device">
               <el-radio value="cpu">CPU</el-radio>
@@ -173,6 +185,10 @@ onMounted(load)
           </el-form-item>
           <el-form-item label="模型名">
             <el-input v-model="forms[s.capability]!.model" placeholder="如 deepseek-chat" style="width: 320px" />
+          </el-form-item>
+          <el-form-item v-if="s.capability === 'asr'" label="高精度模型">
+            <el-input v-model="forms[s.capability]!.options.hq_model" placeholder="可选，如 whisper-large-v3" style="width: 320px" />
+            <div class="hint">填了才能让用户选「高精度」识别字幕（点数翻倍）。</div>
           </el-form-item>
           <el-form-item label="API Key">
             <el-input

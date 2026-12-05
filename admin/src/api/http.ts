@@ -98,3 +98,18 @@ export async function putToStorage(
     onUploadProgress: (e) => onProgress?.(e.total ? Math.round((e.loaded / e.total) * 100) : 0),
   })
 }
+
+/** 下载后端生成的文件（带登录头），用浏览器保存 */
+export async function downloadFile(url: string, filename: string, params?: object): Promise<void> {
+  const r = await http.get<Blob>(url, { params, responseType: 'blob' })
+  const href = URL.createObjectURL(r.data)
+  const a = document.createElement('a')
+  a.href = href
+  a.download = filename
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(href), 1000)
+}
+
+/** 上传表单（文件 + 字段） */
+export const postForm = <T>(url: string, form: FormData) =>
+  request<T>({ url, method: 'post', data: form, timeout: 120000 })

@@ -21,6 +21,7 @@ export interface MeInfo {
     nickname: string
     avatar: string | null
     region: string
+    must_change_password?: boolean // 初始密码：登录后先改密码
   }
   roles: string[]
   posts: string[]
@@ -509,4 +510,23 @@ export interface AgreementSetting {
   version: string
   title: string
   content: string
+}
+
+/** Excel 导入：每行怎么处理 */
+export interface ImportRow {
+  row: number
+  username: string
+  nickname: string
+  phone: string
+  email: string
+  role: string
+  remark: string
+  action: 'create' | 'join' | 'skip' | 'error'
+  message: string
+}
+
+export interface ImportResult {
+  rows: ImportRow[]
+  summary: { create: number; join: number; skip: number; error: number }
+  done: boolean
 }
